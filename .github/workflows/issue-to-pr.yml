@@ -22,7 +22,7 @@ jobs:
       issues: read
     steps:
       - name: Verify labeler has write access
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
@@ -137,7 +137,7 @@ jobs:
           git commit -m "Implement approved issue #$ISSUE_NUMBER"
           git push --set-upstream origin "$AGENT_BRANCH"
       - name: Open pull request and request review
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         with:
