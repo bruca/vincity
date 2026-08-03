@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Engine"
+  short_description: "Build the moddable JavaScript game engine"
+  default_prompt: "Use $vincity-engine to extend a tested engine capability."

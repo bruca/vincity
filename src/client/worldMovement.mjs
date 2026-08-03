@@ -1,0 +1,317 @@
+import {
+  createPlayerMovementRules,
+  createPlayerMovementState,
+  reducePlayerMovement,
+  validatePlayerMovementState,
+} from "../game/playerMovement.mjs";
+import {
+  EngineContractError,
+  cloneJson,
+  deepFreeze,
+} from "../engine/contracts.mjs";
+
+const LOCAL_MARGIN_M = 2;
+const PLAYER_RADIUS_M = 0.42;
+const FIXED_STEP_SECONDS = 1 / 60;
+const WALK_SPEED_MPS = 1.65;
+const SPRINT_SPEED_MPS = 4.8;
+const TWO_PI = Math.PI * 2;
+
+function fail(code, message) {
+  throw new EngineContractError(code, message);
+}
+
+function finiteLocalPoint(point) {
+  return (
+    point &&
+    Number.isFinite(point.x) &&
+    Number.isFinite(point.z) &&
+    (point.y === undefined || Number.isFinite(point.y))
+  );
+}
+
+function canonicalPosition(localPoint, origin) {
+  return {
+    crs: "EPSG:32649",
+    eastingM: origin.eastingM + localPoint.x,
+    northingM: origin.northingM - localPoint.z,
+    elevationM: localPoint.y || 0,
+  };
+}
+
+/**
+ * Converts Vincity's clockwise grid heading (zero at north) to Babylon's
+ * right-handed yaw. In the rebased render frame, grid north is local -Z.
+ */
+export function babylonYawFromGridHeading(headingRad) {
+  if (!Number.isFinite(headingRad) || headingRad < 0 || headingRad >= TWO_PI) {
+    fail(
+      "invalid_grid_heading",
+      "Grid heading must be finite radians in the range [0, 2π).",
+    );
+  }
+  return headingRad === 0 ? 0 : -headingRad;
+}
+
+export function movementLocalPose(state, origin) {
+  return deepFreeze({
+    x: state.position.eastingM - origin.eastingM,
+    y: state.position.elevationM,
+    z: origin.northingM - state.position.northingM,
+    headingRad: state.headingRad,
+  });
+}
+
+function pointInPolygon(point, ring) {
+  let inside = false;
+  for (
+    let current = 0, previous = ring.length - 1;
+    current < ring.length;
+    previous = current++
+  ) {
+    const a = ring[current];
+    const b = ring[previous];
+    const crosses =
+      a.z > point.z !== b.z > point.z &&
+      point.x < ((b.x - a.x) * (point.z - a.z)) / (b.z - a.z) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function collisionSamples(point, radiusM) {
+  return [
+    point,
+    { x: point.x + radiusM, z: point.z },
+    { x: point.x - radiusM, z: point.z },
+    { x: point.x, z: point.z + radiusM },
+    { x: point.x, z: point.z - radiusM },
+  ];
+}
+
+export function isLocalPoseWalkable(
+  localPose,
+  collision,
+  radiusM = PLAYER_RADIUS_M,
+) {
+  if (
+    !finiteLocalPoint(localPose) ||
+    !Number.isFinite(radiusM) ||
+    radiusM < 0 ||
+    radiusM > 2
+  ) {
+    return false;
+  }
+  const obstacles = collision?.obstacles;
+  if (!Array.isArray(obstacles)) return false;
+  return !obstacles.some(
+    ({ footprint }) =>
+      Array.isArray(footprint) &&
+      footprint.length >= 3 &&
+      collisionSamples(localPose, radiusM).some((sample) =>
+        pointInPolygon(sample, footprint),
+      ),
+  );
+}
+
+export function createWorldSafeBounds(nodes, origin) {
+  if (
+    !Array.isArray(nodes) ||
+    nodes.length < 2 ||
+    nodes.some((node) => !finiteLocalPoint(node))
+  ) {
+    fail(
+      "invalid_world_navigation",
+      "The world road graph needs at least two finite nodes.",
+    );
+  }
+  const eastings = nodes.map(({ x }) => origin.eastingM + x);
+  const northings = nodes.map(({ z }) => origin.northingM - z);
+  return {
+    crs: "EPSG:32649",
+    minEastingM: Math.min(...eastings) - LOCAL_MARGIN_M,
+    maxEastingM: Math.max(...eastings) + LOCAL_MARGIN_M,
+    minNorthingM: Math.min(...northings) - LOCAL_MARGIN_M,
+    maxNorthingM: Math.max(...northings) + LOCAL_MARGIN_M,
+    minElevationM: -1,
+    maxElevationM: 50,
+  };
+}
+
+function movementStateFromCheckpoint(checkpoint, rules) {
+  if (
+    !checkpoint ||
+    checkpoint.spawnId !== rules.spawn.id ||
+    checkpoint.spawnVersion !== rules.spawn.version
+  ) {
+    return null;
+  }
+  const candidate = {
+    schemaVersion: 1,
+    spawnRef: { id: checkpoint.spawnId, version: checkpoint.spawnVersion },
+    position: {
+      crs: checkpoint.crs,
+      eastingM: checkpoint.eastingM,
+      northingM: checkpoint.northingM,
+      elevationM: checkpoint.elevationM,
+    },
+    headingRad: checkpoint.headingRad,
+    movement: {
+      mode: "stopped",
+      walkAxis: 0,
+      velocityEastMps: 0,
+      velocityNorthMps: 0,
+    },
+  };
+  return validatePlayerMovementState(candidate, rules) ? candidate : null;
+}
+
+export function createWorldMovementSession(input) {
+  let manifest;
+  let navigation;
+  let collision;
+  let checkpoint;
+  try {
+    ({
+      manifest,
+      navigation,
+      collision,
+      checkpoint = null,
+    } = cloneJson(input, "world movement input"));
+  } catch {
+    fail(
+      "invalid_world_movement_input",
+      "World movement input must contain finite JSON data.",
+    );
+  }
+  const origin = manifest?.coordinateSystem?.origin;
+  const spawn = navigation?.safeSpawns?.[0];
+  const nodes = navigation?.roadGraph?.nodes;
+  if (
+    origin?.crs !== "EPSG:32649" ||
+    !Number.isFinite(origin.eastingM) ||
+    !Number.isFinite(origin.northingM) ||
+    !spawn ||
+    typeof spawn.id !== "string" ||
+    !finiteLocalPoint(spawn.position) ||
+    !Number.isFinite(spawn.headingRad) ||
+    !Array.isArray(collision?.obstacles)
+  ) {
+    fail(
+      "invalid_world_movement_input",
+      "World movement requires a UTM origin, safe spawn, road graph, and collision document.",
+    );
+  }
+  const rules = createPlayerMovementRules({
+    fixedStepSeconds: FIXED_STEP_SECONDS,
+    walkSpeedMps: WALK_SPEED_MPS,
+    sprintSpeedMps: SPRINT_SPEED_MPS,
+    turnSpeedRadPerSecond: 2.6,
+    safeBounds: createWorldSafeBounds(nodes, origin),
+    spawn: {
+      id: spawn.id,
+      version: 1,
+      position: canonicalPosition(spawn.position, origin),
+      headingRad:
+        ((spawn.headingRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
+    },
+  });
+  const recovered = movementStateFromCheckpoint(checkpoint, rules);
+  const recoveredLocalPose = recovered
+    ? movementLocalPose(recovered, origin)
+    : null;
+  const useCheckpoint =
+    recovered && isLocalPoseWalkable(recoveredLocalPose, collision);
+  const state = useCheckpoint ? recovered : createPlayerMovementState(rules);
+  if (!isLocalPoseWalkable(movementLocalPose(state, origin), collision)) {
+    fail(
+      "unsafe_world_spawn",
+      "The generated walking spawn intersects collision geometry.",
+    );
+  }
+  return deepFreeze({
+    rules,
+    state,
+    origin,
+    collision,
+    usedCheckpoint: Boolean(useCheckpoint),
+  });
+}
+
+export function dispatchWorldMovement(session, command) {
+  const reduced = reducePlayerMovement(session.state, command, session.rules);
+  if (!reduced.ok) {
+    return deepFreeze({ ...reduced, session });
+  }
+  const localPose = movementLocalPose(reduced.state, session.origin);
+  if (!isLocalPoseWalkable(localPose, session.collision)) {
+    return deepFreeze({
+      ok: false,
+      events: [],
+      error: { code: "movement_blocked_by_collision" },
+      state: session.state,
+      session,
+    });
+  }
+  const nextSession = deepFreeze({ ...session, state: reduced.state });
+  return deepFreeze({ ...reduced, session: nextSession });
+}
+
+export function movementCheckpoint(session) {
+  const { position, headingRad, spawnRef } = session.state;
+  return deepFreeze({
+    ...position,
+    headingRad,
+    spawnId: spawnRef.id,
+    spawnVersion: spawnRef.version,
+  });
+}
+
+function pointToSegmentDistance(point, start, end) {
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  const lengthSquared = dx * dx + dz * dz;
+  if (lengthSquared === 0)
+    return Math.hypot(point.x - start.x, point.z - start.z);
+  const ratio = Math.max(
+    0,
+    Math.min(
+      1,
+      ((point.x - start.x) * dx + (point.z - start.z) * dz) / lengthSquared,
+    ),
+  );
+  return Math.hypot(
+    point.x - (start.x + ratio * dx),
+    point.z - (start.z + ratio * dz),
+  );
+}
+
+export function nearestNamedRoad(localPose, navigation) {
+  if (!finiteLocalPoint(localPose)) return null;
+  let nearest = null;
+  for (const road of navigation?.roadCenterlines || []) {
+    if (!road.name || !Array.isArray(road.points)) continue;
+    for (let index = 0; index < road.points.length - 1; index += 1) {
+      const start = road.points[index];
+      const end = road.points[index + 1];
+      if (!finiteLocalPoint(start) || !finiteLocalPoint(end)) continue;
+      const distanceM = pointToSegmentDistance(localPose, start, end);
+      if (
+        !nearest ||
+        distanceM < nearest.distanceM ||
+        (distanceM === nearest.distanceM &&
+          road.id.localeCompare(nearest.roadFeatureId) < 0)
+      ) {
+        nearest = { roadFeatureId: road.id, name: road.name, distanceM };
+      }
+    }
+  }
+  return nearest ? deepFreeze(nearest) : null;
+}
+
+export const WORLD_MOVEMENT_DEFAULTS = deepFreeze({
+  fixedStepSeconds: FIXED_STEP_SECONDS,
+  playerRadiusM: PLAYER_RADIUS_M,
+  sprintSpeedMps: SPRINT_SPEED_MPS,
+  walkSpeedMps: WALK_SPEED_MPS,
+});

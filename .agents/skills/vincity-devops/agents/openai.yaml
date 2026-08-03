@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity DevOps"
+  short_description: "Maintain secure CI and cloud packaging"
+  default_prompt: "Use $vincity-devops to improve secure repository automation."

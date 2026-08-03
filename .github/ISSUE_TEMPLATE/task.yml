@@ -1,0 +1,56 @@
+name: Task
+description: Propose a focused Vincity feature, fix, data update, or maintenance change
+title: ""
+labels: [task]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - engine
+        - world-data
+        - gameplay
+        - multiplayer
+        - backend
+        - frontend
+        - content
+        - security
+        - devops
+        - qa
+        - release
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Describe the player, contributor, or operational outcome and the current behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable conditions that must be true when the work is complete.
+      placeholder: |
+        - [ ] Behavior is implemented
+        - [ ] Automated tests cover success and failure paths
+        - [ ] Documentation is updated
+    validations:
+      required: true
+  - type: textarea
+    id: data_provenance
+    attributes:
+      label: Data source and provenance
+      description: For map, road, building, imagery, landmark, or POI work, identify the source, license or usage terms, attribution, capture date, and allowed storage/derivation. Write "Not applicable" otherwise.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification notes
+      description: Include relevant devices, viewports, inputs, multiplayer cases, data bounds, and operational checks.
+  - type: markdown
+    attributes:
+      value: A maintainer may apply `agent-approved` after reviewing scope, data provenance, and trust boundaries. Automation never applies that label itself.

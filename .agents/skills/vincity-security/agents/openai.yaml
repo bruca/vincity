@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Security"
+  short_description: "Review mods, services, and automation"
+  default_prompt: "Use $vincity-security to review a Vincity trust boundary."

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vincity.invalid/schemas/world/visual-review-attestation-v1.schema.json",
+  "title": "Vincity signed visual review attestation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "promotionId",
+    "kind",
+    "registryId",
+    "curatorId",
+    "baseWorldReleaseId",
+    "newWorldReleaseId",
+    "packId",
+    "featureId",
+    "candidateId",
+    "approvedSha256",
+    "approvedValidationSha256",
+    "approvedProvenanceSha256",
+    "approvedInputRightsSha256",
+    "approvedOutputLicenseSha256",
+    "reviewedAt",
+    "notes",
+    "signature"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "promotionId": { "$ref": "#/$defs/identifier" },
+    "kind": { "const": "human-curator-attestation" },
+    "registryId": { "$ref": "#/$defs/identifier" },
+    "curatorId": { "$ref": "#/$defs/identifier" },
+    "baseWorldReleaseId": { "$ref": "#/$defs/identifier" },
+    "newWorldReleaseId": { "$ref": "#/$defs/identifier" },
+    "packId": { "$ref": "#/$defs/identifier" },
+    "featureId": { "$ref": "#/$defs/identifier" },
+    "candidateId": { "$ref": "#/$defs/identifier" },
+    "approvedSha256": { "$ref": "#/$defs/sha256" },
+    "approvedValidationSha256": { "$ref": "#/$defs/sha256" },
+    "approvedProvenanceSha256": { "$ref": "#/$defs/sha256" },
+    "approvedInputRightsSha256": { "$ref": "#/$defs/sha256" },
+    "approvedOutputLicenseSha256": { "$ref": "#/$defs/sha256" },
+    "reviewedAt": { "type": "string", "format": "date-time" },
+    "notes": { "type": "string", "minLength": 12, "maxLength": 2000 },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "encoding", "keySha256", "value"],
+      "properties": {
+        "algorithm": { "const": "Ed25519" },
+        "encoding": { "const": "base64" },
+        "keySha256": { "$ref": "#/$defs/sha256" },
+        "value": {
+          "type": "string",
+          "minLength": 88,
+          "maxLength": 88,
+          "pattern": "^(?:[A-Za-z0-9+/]{4}){21}[A-Za-z0-9+/]{2}==$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vincity.invalid/schemas/world/visual-manifest-extension-v1.schema.json",
+  "title": "Vincity visual world-manifest extension v1",
+  "oneOf": [
+    { "$ref": "#/$defs/developmentPreview" },
+    { "$ref": "#/$defs/approvedVisuals" }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    },
+    "developmentPreview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "developmentOnly",
+        "reviewStatus",
+        "publicationStatus",
+        "catalogueArtifactId"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "developmentOnly": { "const": true },
+        "reviewStatus": { "const": "pending" },
+        "publicationStatus": { "const": "not-published" },
+        "catalogueArtifactId": { "const": "development-visual-catalogue" }
+      }
+    },
+    "approvedVisuals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "baseWorldReleaseId",
+        "reviewStatus",
+        "publicationStatus",
+        "registryId",
+        "curatorId",
+        "keySha256",
+        "catalogueArtifactId"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "baseWorldReleaseId": { "$ref": "#/$defs/identifier" },
+        "reviewStatus": { "const": "approved" },
+        "publicationStatus": { "const": "staged-new-world-release" },
+        "registryId": { "$ref": "#/$defs/identifier" },
+        "curatorId": { "$ref": "#/$defs/identifier" },
+        "keySha256": { "$ref": "#/$defs/sha256" },
+        "catalogueArtifactId": { "const": "approved-visual-catalogue" }
+      }
+    }
+  }
+}

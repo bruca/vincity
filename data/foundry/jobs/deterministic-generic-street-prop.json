@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "jobId": "nha-trang-deterministic-street-prop-job",
+  "candidateId": "nha-trang-deterministic-street-prop-candidate",
+  "provider": {
+    "providerId": "vincity-deterministic-plan",
+    "manifestSha256": "abe3d8772686cdba0551fbbe7e32bd8dddce1661f672bcf024d2a22d87be32b7"
+  },
+  "request": {
+    "schemaVersion": 1,
+    "requestId": "nha-trang-deterministic-street-prop-request",
+    "envelope": {
+      "crs": "EPSG:32649",
+      "minEastingM": 303840,
+      "minNorthingM": 1353800,
+      "minElevationM": 0,
+      "maxEastingM": 303846,
+      "maxNorthingM": 1353806,
+      "maxElevationM": 4
+    },
+    "assetKind": "generic-street-prop",
+    "brief": "Create a generic unbranded coastal street planter suitable for a Nha Trang game scene.",
+    "contentPolicy": {
+      "generic": true,
+      "branded": false,
+      "exactReplica": false
+    },
+    "inputRights": [
+      {
+        "inputId": "vincity-deterministic-foundry-sample-v1",
+        "sha256": "b358a3b14d9b48dab32daa58ab770e620d6687b77fcef52ba208c479bc59b5e4",
+        "rightsBasis": "synthetic",
+        "licenseId": "project-original",
+        "rightsReviewed": true,
+        "generatorUseAllowed": true
+      }
+    ]
+  },
+  "seed": "nha-trang-foundry-sample-0001"
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Multiplayer"
+  short_description: "Build authoritative multiplayer sync"
+  default_prompt: "Use $vincity-multiplayer to add a tested real-time multiplayer behavior."

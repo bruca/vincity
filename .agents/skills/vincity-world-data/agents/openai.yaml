@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity World Data"
+  short_description: "Import licensed real-world city data"
+  default_prompt: "Use $vincity-world-data to add a licensed, reproducible world-data change."

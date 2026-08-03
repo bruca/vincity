@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Frontend"
+  short_description: "Build accessible map and game UI"
+  default_prompt: "Use $vincity-frontend to improve an accessible browser interaction."

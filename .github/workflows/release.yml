@@ -1,0 +1,71 @@
+name: Release container
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version tag for the container
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish core image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    environment: production
+    env:
+      RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Validate release version
+        run: |
+          if [[ ! "$RELEASE_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Release version must be a semantic version such as v1.2.3.'
+            exit 1
+          fi
+      - name: Install and verify
+        run: |
+          npm ci
+          npm run check
+      - name: Build and smoke test image
+        run: |
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_VERSION"
+          docker build --tag "$IMAGE_NAME" --tag "ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA" .
+          CONTAINER_ID=$(docker run --detach --read-only --tmpfs /tmp --publish 3001:3000 "$IMAGE_NAME")
+          # shellcheck disable=SC2064
+          trap "docker rm --force '$CONTAINER_ID'" EXIT
+          for _ in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:3001/api/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "$CONTAINER_ID"
+          exit 1
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish immutable images
+        run: |
+          docker push "ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_VERSION"
+          docker push "ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA"

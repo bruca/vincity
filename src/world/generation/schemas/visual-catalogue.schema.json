@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vincity.invalid/schemas/world/visual-catalogue-v1.schema.json",
+  "title": "Vincity development and reviewed visual catalogue v1",
+  "oneOf": [
+    { "$ref": "#/$defs/developmentCatalogue" },
+    { "$ref": "#/$defs/approvedCatalogue" }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    },
+    "coordinateSystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["crs", "localAxes"],
+      "properties": {
+        "crs": { "const": "EPSG:32649" },
+        "localAxes": { "const": "X=east, Y=up, -Z=north" }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["crs", "eastingM", "northingM", "elevationM"],
+      "properties": {
+        "crs": { "const": "EPSG:32649" },
+        "eastingM": { "type": "number" },
+        "northingM": { "type": "number" },
+        "elevationM": { "type": "number" }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "crs",
+        "minEastingM",
+        "minNorthingM",
+        "minElevationM",
+        "maxEastingM",
+        "maxNorthingM",
+        "maxElevationM"
+      ],
+      "properties": {
+        "crs": { "const": "EPSG:32649" },
+        "minEastingM": { "type": "number" },
+        "minNorthingM": { "type": "number" },
+        "minElevationM": { "type": "number" },
+        "maxEastingM": { "type": "number" },
+        "maxNorthingM": { "type": "number" },
+        "maxElevationM": { "type": "number" }
+      }
+    },
+    "technicalValidation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sha256"],
+      "properties": {
+        "status": { "const": "pass" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "pendingCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidateId", "sha256", "status"],
+      "properties": {
+        "candidateId": { "$ref": "#/$defs/identifier" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "status": { "const": "technical-validation-passed" }
+      }
+    },
+    "approvedCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidateId", "sha256", "status"],
+      "properties": {
+        "candidateId": { "$ref": "#/$defs/identifier" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "status": { "const": "approved-exact-hash" }
+      }
+    },
+    "pendingReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reviewerId", "reviewedAt", "approvedSha256"],
+      "properties": {
+        "status": { "const": "pending" },
+        "reviewerId": { "type": "null" },
+        "reviewedAt": { "type": "null" },
+        "approvedSha256": { "type": "null" }
+      }
+    },
+    "approvedReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "registryId",
+        "curatorId",
+        "keySha256",
+        "reviewedAt",
+        "approvedSha256"
+      ],
+      "properties": {
+        "status": { "const": "approved" },
+        "registryId": { "$ref": "#/$defs/identifier" },
+        "curatorId": { "$ref": "#/$defs/identifier" },
+        "keySha256": { "$ref": "#/$defs/sha256" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "approvedSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "pendingPublication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "worldReleaseId"],
+      "properties": {
+        "status": { "const": "not-published" },
+        "worldReleaseId": { "type": "null" }
+      }
+    },
+    "stagedPublication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "worldReleaseId"],
+      "properties": {
+        "status": { "const": "staged-new-world-release" },
+        "worldReleaseId": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "evidenceHashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provenanceSha256",
+        "inputRightsSha256",
+        "outputLicenseSha256"
+      ],
+      "properties": {
+        "provenanceSha256": { "$ref": "#/$defs/sha256" },
+        "inputRightsSha256": { "$ref": "#/$defs/sha256" },
+        "outputLicenseSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "pendingEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "visualId",
+        "featureId",
+        "kind",
+        "presentation",
+        "artifactId",
+        "validationArtifactId",
+        "provenanceArtifactId",
+        "anchor",
+        "bounds",
+        "candidate",
+        "technicalValidation",
+        "review",
+        "publication",
+        "labels"
+      ],
+      "properties": {
+        "visualId": { "$ref": "#/$defs/identifier" },
+        "featureId": { "$ref": "#/$defs/identifier" },
+        "kind": { "const": "building-exterior" },
+        "presentation": { "const": "overlay-canonical-mock" },
+        "artifactId": { "$ref": "#/$defs/identifier" },
+        "validationArtifactId": { "$ref": "#/$defs/identifier" },
+        "provenanceArtifactId": { "$ref": "#/$defs/identifier" },
+        "anchor": { "$ref": "#/$defs/anchor" },
+        "bounds": { "$ref": "#/$defs/bounds" },
+        "candidate": { "$ref": "#/$defs/pendingCandidate" },
+        "technicalValidation": { "$ref": "#/$defs/technicalValidation" },
+        "review": { "$ref": "#/$defs/pendingReview" },
+        "publication": { "$ref": "#/$defs/pendingPublication" },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vi", "en"],
+          "properties": {
+            "vi": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "en": { "type": "string", "minLength": 1, "maxLength": 160 }
+          }
+        }
+      }
+    },
+    "approvedEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "visualId",
+        "featureId",
+        "kind",
+        "presentation",
+        "artifactId",
+        "validationArtifactId",
+        "provenanceArtifactId",
+        "reviewEvidenceArtifactId",
+        "anchor",
+        "bounds",
+        "candidate",
+        "technicalValidation",
+        "evidence",
+        "review",
+        "publication"
+      ],
+      "properties": {
+        "visualId": { "$ref": "#/$defs/identifier" },
+        "featureId": { "$ref": "#/$defs/identifier" },
+        "kind": { "const": "building-exterior" },
+        "presentation": { "const": "overlay-canonical-mock" },
+        "artifactId": { "$ref": "#/$defs/identifier" },
+        "validationArtifactId": { "$ref": "#/$defs/identifier" },
+        "provenanceArtifactId": { "$ref": "#/$defs/identifier" },
+        "reviewEvidenceArtifactId": { "$ref": "#/$defs/identifier" },
+        "anchor": { "$ref": "#/$defs/anchor" },
+        "bounds": { "$ref": "#/$defs/bounds" },
+        "candidate": { "$ref": "#/$defs/approvedCandidate" },
+        "technicalValidation": { "$ref": "#/$defs/technicalValidation" },
+        "evidence": { "$ref": "#/$defs/evidenceHashes" },
+        "review": { "$ref": "#/$defs/approvedReview" },
+        "publication": { "$ref": "#/$defs/stagedPublication" }
+      }
+    },
+    "developmentCatalogue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "worldReleaseId",
+        "developmentOnly",
+        "reviewStatus",
+        "publicationStatus",
+        "coordinateSystem",
+        "entries"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "worldReleaseId": { "$ref": "#/$defs/identifier" },
+        "developmentOnly": { "const": true },
+        "reviewStatus": { "const": "pending" },
+        "publicationStatus": { "const": "not-published" },
+        "coordinateSystem": { "$ref": "#/$defs/coordinateSystem" },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/pendingEntry" }
+        }
+      }
+    },
+    "approvedCatalogue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "worldReleaseId",
+        "baseWorldReleaseId",
+        "reviewStatus",
+        "publicationStatus",
+        "coordinateSystem",
+        "entries"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "worldReleaseId": { "$ref": "#/$defs/identifier" },
+        "baseWorldReleaseId": { "$ref": "#/$defs/identifier" },
+        "reviewStatus": { "const": "approved" },
+        "publicationStatus": { "const": "staged-new-world-release" },
+        "coordinateSystem": { "$ref": "#/$defs/coordinateSystem" },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/approvedEntry" }
+        }
+      }
+    }
+  }
+}

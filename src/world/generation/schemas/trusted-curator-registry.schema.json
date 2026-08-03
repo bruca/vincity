@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vincity.invalid/schemas/world/trusted-curator-registry-v1.schema.json",
+  "title": "Vincity trusted visual curator registry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "registryId", "curators"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "registryId": { "$ref": "#/$defs/identifier" },
+    "curators": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/curator" }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    },
+    "curator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "curatorId",
+        "displayName",
+        "status",
+        "scope",
+        "addedAt",
+        "revokedAt",
+        "publicKey"
+      ],
+      "properties": {
+        "curatorId": { "$ref": "#/$defs/identifier" },
+        "displayName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128
+        },
+        "status": { "enum": ["active", "revoked"] },
+        "scope": { "const": "world-visual-review" },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "revokedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "publicKey": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["algorithm", "format", "sha256", "pem"],
+          "properties": {
+            "algorithm": { "const": "Ed25519" },
+            "format": { "const": "spki-pem" },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "pem": {
+              "type": "string",
+              "minLength": 100,
+              "maxLength": 256,
+              "pattern": "^-----BEGIN PUBLIC KEY-----\\n[A-Za-z0-9+/=\\n]+-----END PUBLIC KEY-----\\n$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

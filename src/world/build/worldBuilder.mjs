@@ -1,0 +1,563 @@
+import { createHash } from "node:crypto";
+import {
+  EngineContractError,
+  assertIdentifier,
+  assertVersion,
+  cloneJson,
+  deepFreeze,
+} from "../../engine/contracts.mjs";
+import { normalizeOsmSnapshot } from "./osmSnapshot.mjs";
+import { createNavigationGraph } from "./navigationGraph.mjs";
+import {
+  createMockBuildingProfile,
+  pointIsInsideFootprint,
+} from "./mockBuildingProfile.mjs";
+import { localizeWgs84, projectBoundsCenter } from "./projection.mjs";
+import { createTexturedWorldRenderArtifacts } from "./texturedGlb.mjs";
+import {
+  attachWorldTileRenderProducts,
+  createWorldTileIndex,
+} from "./worldTiles.mjs";
+
+const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
+const JOB_KEYS = new Set([
+  "schemaVersion",
+  "jobId",
+  "releaseId",
+  "packId",
+  "mode",
+  "bounds",
+  "source",
+  "recipe",
+]);
+const SOURCE_KEYS = new Set([
+  "registrySourceId",
+  "path",
+  "sha256",
+  "bytes",
+  "license",
+  "attribution",
+  "acquiredAt",
+]);
+const RECIPE_KEYS = new Set(["id", "version", "seed"]);
+
+function fail(code, message) {
+  throw new EngineContractError(code, message);
+}
+
+function assertExactKeys(value, allowed, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    fail("invalid_world_build_job", `${label} must be an object.`);
+  }
+  const unknown = Object.keys(value).filter((key) => !allowed.has(key));
+  if (unknown.length) {
+    fail(
+      "invalid_world_build_job",
+      `${label} contains unsupported fields: ${unknown.join(", ")}.`,
+    );
+  }
+}
+
+function assertSafeRelativePath(value) {
+  if (
+    typeof value !== "string" ||
+    value.length > 240 ||
+    value.startsWith("/") ||
+    value.includes("\\") ||
+    value.split("/").some((part) => !part || part === "." || part === "..") ||
+    !value.startsWith("data/world/")
+  ) {
+    fail(
+      "unsafe_source_path",
+      "World build sources must be safe relative paths below data/world/.",
+    );
+  }
+}
+
+function assertBounds(bounds) {
+  if (
+    !Array.isArray(bounds) ||
+    bounds.length !== 4 ||
+    bounds.some((coordinate) => !Number.isFinite(coordinate))
+  ) {
+    fail(
+      "invalid_world_build_bounds",
+      "World build bounds must contain four finite WGS84 coordinates.",
+    );
+  }
+  const [minLon, minLat, maxLon, maxLat] = bounds;
+  if (
+    minLon < 108 ||
+    maxLon > 114 ||
+    minLat < 0 ||
+    maxLat > 84 ||
+    minLon >= maxLon ||
+    minLat >= maxLat
+  ) {
+    fail(
+      "invalid_world_build_bounds",
+      "World build bounds must be an ordered area inside UTM zone 49N.",
+    );
+  }
+  const southwest = localizeWgs84(
+    [minLon, minLat],
+    projectBoundsCenter(bounds),
+  );
+  const northeast = localizeWgs84(
+    [maxLon, maxLat],
+    projectBoundsCenter(bounds),
+  );
+  const areaM2 = Math.abs(
+    (northeast.x - southwest.x) * (northeast.z - southwest.z),
+  );
+  if (areaM2 > 2_000_000) {
+    fail(
+      "world_build_area_exceeded",
+      "A single world build pack may cover at most 2 km².",
+    );
+  }
+}
+
+export function defineWorldBuildJob(input) {
+  const job = cloneJson(input, "world build job");
+  assertExactKeys(job, JOB_KEYS, "World build job");
+  if (job.schemaVersion !== 1) {
+    fail("unsupported_world_build_schema", "World build schema must be 1.");
+  }
+  assertIdentifier(job.jobId, "world build job id");
+  assertIdentifier(job.releaseId, "world release id");
+  assertIdentifier(job.packId, "world pack id");
+  if (!["preview", "staging"].includes(job.mode)) {
+    fail(
+      "invalid_world_build_mode",
+      "World builds must target preview or staging.",
+    );
+  }
+  assertBounds(job.bounds);
+
+  assertExactKeys(job.source, SOURCE_KEYS, "World build source");
+  assertIdentifier(job.source.registrySourceId, "world source id");
+  assertSafeRelativePath(job.source.path);
+  if (!DIGEST_PATTERN.test(job.source.sha256)) {
+    fail(
+      "invalid_source_digest",
+      "World build source requires a SHA-256 digest.",
+    );
+  }
+  if (!Number.isSafeInteger(job.source.bytes) || job.source.bytes <= 0) {
+    fail(
+      "invalid_source_size",
+      "World build source requires a positive byte size.",
+    );
+  }
+  if (
+    job.source.license !== "ODbL-1.0" ||
+    job.source.attribution !== "© OpenStreetMap contributors"
+  ) {
+    fail(
+      "unapproved_source_terms",
+      "The initial builder accepts only the registered OSM ODbL source notice.",
+    );
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(job.source.acquiredAt)) {
+    fail(
+      "invalid_source_time",
+      "World build source requires an acquisition time.",
+    );
+  }
+
+  assertExactKeys(job.recipe, RECIPE_KEYS, "World build recipe");
+  assertIdentifier(job.recipe.id, "world build recipe id");
+  assertVersion(job.recipe.version, "world build recipe version");
+  assertIdentifier(job.recipe.seed, "world build seed");
+  return deepFreeze(job);
+}
+
+export function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function jsonBytes(value) {
+  return Buffer.from(`${JSON.stringify(value, null, 2)}\n`, "utf8");
+}
+
+function localCoordinates(geometry, origin) {
+  if (geometry.type === "Point") {
+    return localizeWgs84(geometry.coordinates, origin);
+  }
+  if (geometry.type === "LineString") {
+    return geometry.coordinates.map((coordinate) =>
+      localizeWgs84(coordinate, origin),
+    );
+  }
+  return geometry.coordinates[0].map((coordinate) =>
+    localizeWgs84(coordinate, origin),
+  );
+}
+
+function artifact(id, mediaType, extension, bytes) {
+  const digest = sha256(bytes);
+  return {
+    id,
+    mediaType,
+    digest: `sha256:${digest}`,
+    bytes: bytes.length,
+    url: `objects/${digest}.${extension}`,
+  };
+}
+
+function distinctNonempty(values) {
+  return [...new Set(values.filter(Boolean))].sort((left, right) =>
+    left.localeCompare(right, "vi"),
+  );
+}
+
+function qualitySummary(features, roadGraph) {
+  const roads = features.filter(({ kind }) => kind === "road");
+  const buildings = features.filter(({ kind }) => kind === "building");
+  const places = features.filter(({ kind }) => kind === "place");
+  const roadNames = distinctNonempty(
+    roads.map(({ properties }) => properties.name),
+  );
+  const placeNames = distinctNonempty(
+    places.map(({ properties }) => properties.name),
+  );
+  const sourcedBuildingHeights = buildings.filter(
+    ({ properties }) => properties.heightRule === "osm-height",
+  ).length;
+  const sourcedRoadWidths = roads.filter(
+    ({ properties }) => properties.widthRule === "osm-width",
+  ).length;
+  return {
+    roads: {
+      features: roads.length,
+      namedFeatures: roads.filter(({ properties }) => properties.name).length,
+      unnamedFeatures: roads.filter(({ properties }) => !properties.name)
+        .length,
+      uniqueNames: roadNames,
+      sourcedWidths: sourcedRoadWidths,
+      inferredWidths: roads.length - sourcedRoadWidths,
+    },
+    buildings: {
+      features: buildings.length,
+      sourcedHeights: sourcedBuildingHeights,
+      inferredHeights: buildings.length - sourcedBuildingHeights,
+    },
+    places: {
+      features: places.length,
+      namedFeatures: places.filter(({ properties }) => properties.name).length,
+      unnamedFeatures: places.filter(({ properties }) => !properties.name)
+        .length,
+      uniqueNames: placeNames,
+    },
+    navigation: roadGraph.counts,
+  };
+}
+
+export function buildWorldPack({ job: inputJob, sourceBytes }) {
+  const job = defineWorldBuildJob(inputJob);
+  if (!Buffer.isBuffer(sourceBytes)) {
+    fail("invalid_source_bytes", "World build source must be a Buffer.");
+  }
+  if (
+    sourceBytes.length !== job.source.bytes ||
+    sha256(sourceBytes) !== job.source.sha256
+  ) {
+    fail(
+      "source_integrity_failed",
+      "World build source bytes do not match the registered size and digest.",
+    );
+  }
+  let snapshot;
+  try {
+    snapshot = JSON.parse(sourceBytes.toString("utf8"));
+  } catch {
+    fail("invalid_source_json", "World build source is not valid JSON.");
+  }
+  const world = normalizeOsmSnapshot(snapshot, {
+    sourceId: job.source.registrySourceId,
+    bounds: job.bounds,
+  });
+  const origin = projectBoundsCenter(job.bounds);
+  const projectedFeatures = world.features.map((feature) => ({
+    id: feature.id,
+    kind: feature.kind,
+    localGeometry: localCoordinates(feature.geometry, origin),
+    properties: feature.properties,
+    source: feature.source,
+  }));
+  const placeFeatures = projectedFeatures.filter(
+    ({ kind, localGeometry }) =>
+      kind === "place" && !Array.isArray(localGeometry),
+  );
+  const semanticDocument = {
+    schemaVersion: 1,
+    releaseId: job.releaseId,
+    packId: job.packId,
+    coordinateSystem: {
+      sourceCrs: "EPSG:4326",
+      gameplayCrs: "EPSG:32649",
+      localAxes: "X=east, Y=up, -Z=north",
+      origin,
+    },
+    source: {
+      registrySourceId: job.source.registrySourceId,
+      sha256: job.source.sha256,
+      sourceTimestamp: world.sourceTimestamp,
+      attribution: job.source.attribution,
+      license: job.source.license,
+    },
+    features: projectedFeatures.map((feature) => {
+      if (feature.kind !== "building") return feature;
+      const placeAnchors = placeFeatures
+        .filter(({ localGeometry }) =>
+          pointIsInsideFootprint(localGeometry, feature.localGeometry),
+        )
+        .map((place) => ({
+          featureId: place.id,
+          name: place.properties.name,
+          nameEn: place.properties.nameEn,
+          category: place.properties.category,
+          relationship: "source-place-anchor-within-footprint",
+        }));
+      return {
+        ...feature,
+        mockProfile: createMockBuildingProfile(feature, placeAnchors),
+      };
+    }),
+  };
+  const collisionDocument = {
+    schemaVersion: 1,
+    crs: "EPSG:32649-local",
+    origin,
+    obstacles: semanticDocument.features
+      .filter(({ kind }) => kind === "building")
+      .map(({ id, localGeometry, properties }) => ({
+        id,
+        footprint: localGeometry,
+        heightM: properties.heightM,
+      })),
+  };
+  const roadGraph = createNavigationGraph(semanticDocument.features);
+  const navigationDocument = {
+    schemaVersion: 1,
+    crs: "EPSG:32649-local",
+    origin,
+    roadCenterlines: semanticDocument.features
+      .filter(({ kind }) => kind === "road")
+      .map(({ id, localGeometry, properties }) => ({
+        id,
+        points: localGeometry,
+        widthM: properties.widthM,
+        name: properties.name,
+      })),
+    roadGraph,
+    safeSpawns: roadGraph.safeSpawns,
+    vehicleSpawns: roadGraph.vehicleSpawns,
+    limitations: [
+      ...roadGraph.limitations,
+      "This preview graph is not yet a pedestrian navmesh or lane-level vehicle graph.",
+    ],
+  };
+  const logicalTileIndex = createWorldTileIndex({
+    releaseId: job.releaseId,
+    origin,
+    features: semanticDocument.features,
+    navigationGraph: roadGraph,
+  });
+  const render = createTexturedWorldRenderArtifacts({
+    world,
+    bounds: job.bounds,
+    origin,
+    tileIndex: logicalTileIndex,
+  });
+  const mesh = render.worldGlb;
+  const tileRenderGenerated = render.tiles.map((tile) => ({
+    id: `render-street-lod0-${tile.tileId}`,
+    mediaType: "model/gltf-binary",
+    extension: "glb",
+    bytes: tile.bytes,
+  }));
+  const tileIndexDocument = attachWorldTileRenderProducts(
+    logicalTileIndex,
+    render.tiles.map((tile) => ({
+      tileId: tile.tileId,
+      productKey: "render-street-lod0",
+      role: "render",
+      lodId: "street-lod0",
+      artifactId: `render-street-lod0-${tile.tileId}`,
+      localOrigin: tile.localOrigin,
+      estimatedDecodedBytes: tile.stats.estimatedDecodedBytes,
+      estimatedGpuBytes: tile.stats.estimatedGpuBytes,
+    })),
+    render.validation,
+  );
+  const quality = qualitySummary(semanticDocument.features, roadGraph);
+  quality.streaming = {
+    tiles: tileIndexDocument.counts.tiles,
+    seams: tileIndexDocument.counts.seams,
+    pedestrianBoundaryPortals: tileIndexDocument.counts.boundaryPortals,
+    seamValidation: tileIndexDocument.seamValidation.status,
+    renderPhysicalSeamValidation: render.validation.status,
+    renderTileArtifactsGenerated: true,
+    renderStreetLod0Generated: true,
+    collisionTileArtifactsGenerated: false,
+    navigationTileArtifactsGenerated: false,
+    pedestrianNavmeshGenerated: false,
+    runtimeRenderTileStreamingEnabled: true,
+    runtimeCollisionStreamingEnabled: false,
+    runtimeNavigationStreamingEnabled: false,
+  };
+  const reportDocument = {
+    schemaVersion: 1,
+    jobId: job.jobId,
+    outcome: "staged",
+    deterministic: true,
+    publishable: false,
+    reason:
+      "Preview packs require geometry, visual, licence, and curator gates before publication.",
+    sourceFeatureCount: snapshot.elements.length,
+    normalizedFeatureCounts: world.counts,
+    mesh: mesh.stats,
+    renderTiles: {
+      lodId: "street-lod0",
+      generated: true,
+      tileCount: render.tiles.length,
+      artifactBytes: render.tiles.reduce(
+        (total, tile) => total + tile.bytes.length,
+        0,
+      ),
+      vertexCount: render.tiles.reduce(
+        (total, tile) => total + tile.stats.vertexCount,
+        0,
+      ),
+      triangleCount: render.tiles.reduce(
+        (total, tile) => total + tile.stats.triangleCount,
+        0,
+      ),
+      validation: render.validation,
+      limitations: render.limitations,
+    },
+    quality,
+  };
+  const sourceRegistryDocument = {
+    schemaVersion: 1,
+    releaseId: job.releaseId,
+    sources: [
+      {
+        sourceId: job.source.registrySourceId,
+        acquiredAt: job.source.acquiredAt,
+        observedAt: world.sourceTimestamp,
+        license: job.source.license,
+        attribution: job.source.attribution,
+        artifact: {
+          sha256: job.source.sha256,
+          bytes: job.source.bytes,
+        },
+      },
+    ],
+  };
+  const attributionText = `${job.source.attribution}\nData available under ${job.source.license}: https://www.openstreetmap.org/copyright\n`;
+
+  const generated = [
+    {
+      id: "render-glb",
+      mediaType: "model/gltf-binary",
+      extension: "glb",
+      bytes: mesh.bytes,
+    },
+    {
+      id: "semantic-scene",
+      mediaType: "application/json",
+      extension: "scene.json",
+      bytes: jsonBytes(semanticDocument),
+    },
+    {
+      id: "collision",
+      mediaType: "application/json",
+      extension: "collision.json",
+      bytes: jsonBytes(collisionDocument),
+    },
+    {
+      id: "navigation-preview",
+      mediaType: "application/json",
+      extension: "navigation.json",
+      bytes: jsonBytes(navigationDocument),
+    },
+    {
+      id: "world-tile-index",
+      mediaType: "application/json",
+      extension: "tiles.json",
+      bytes: jsonBytes(tileIndexDocument),
+    },
+    {
+      id: "build-report",
+      mediaType: "application/json",
+      extension: "report.json",
+      bytes: jsonBytes(reportDocument),
+    },
+    {
+      id: "source-registry",
+      mediaType: "application/json",
+      extension: "sources.json",
+      bytes: jsonBytes(sourceRegistryDocument),
+    },
+    {
+      id: "attribution",
+      mediaType: "text/plain; charset=utf-8",
+      extension: "attribution.txt",
+      bytes: Buffer.from(attributionText, "utf8"),
+    },
+    ...tileRenderGenerated,
+  ];
+  const artifacts = generated.map(({ id, mediaType, extension, bytes }) =>
+    artifact(id, mediaType, extension, bytes),
+  );
+  const manifest = {
+    schemaVersion: 1,
+    releaseId: job.releaseId,
+    packId: job.packId,
+    status: "preview",
+    defaultLocale: "vi-VN",
+    supportedLocales: ["vi-VN", "en"],
+    bounds: { crs: "EPSG:4326", values: job.bounds },
+    coordinateSystem: semanticDocument.coordinateSystem,
+    recipe: job.recipe,
+    source: semanticDocument.source,
+    coverage: {
+      sourceTimestamp: world.sourceTimestamp,
+      normalizedFeatureCounts: world.counts,
+      namedRoads: quality.roads.uniqueNames,
+      namedPlaces: quality.places.uniqueNames,
+      navigation: quality.navigation,
+      streaming: quality.streaming,
+    },
+    attribution: [
+      {
+        text: job.source.attribution,
+        license: job.source.license,
+        url: "https://www.openstreetmap.org/copyright",
+      },
+    ],
+    artifacts,
+    sourceRegistryUrl: artifacts.find(({ id }) => id === "source-registry").url,
+    attributionUrl: artifacts.find(({ id }) => id === "attribution").url,
+    compatibility: {
+      client: ">=0.1.0 <0.2.0",
+      modApi: ">=1.0.0 <2.0.0",
+    },
+  };
+  return {
+    manifest: deepFreeze(manifest),
+    assets: generated.map(({ extension, bytes }, index) => ({
+      path: artifacts[index].url,
+      bytes,
+      mediaType: artifacts[index].mediaType,
+      extension,
+    })),
+  };
+}
+
+export function serializeWorldManifest(manifest) {
+  return jsonBytes(manifest);
+}

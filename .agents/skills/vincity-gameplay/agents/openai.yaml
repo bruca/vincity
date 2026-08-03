@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Gameplay"
+  short_description: "Implement deterministic city gameplay"
+  default_prompt: "Use $vincity-gameplay to implement and test a city mechanic."

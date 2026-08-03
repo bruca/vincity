@@ -1,0 +1,27 @@
+services:
+  world-builder:
+    profiles: ["world-build"]
+    build:
+      context: .
+      target: world-builder
+    environment:
+      NODE_ENV: production
+      WORLD_BUILD_JOB: data/world/nha-trang-core-v1/jobs/downtown-preview.json
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./data/generated:/app/data/generated
+
+  core-api:
+    build: .
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped

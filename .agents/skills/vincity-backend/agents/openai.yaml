@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Backend"
+  short_description: "Build portable APIs and persistence"
+  default_prompt: "Use $vincity-backend to add a validated service or storage behavior."

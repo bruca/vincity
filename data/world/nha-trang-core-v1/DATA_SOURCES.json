@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "worldReleaseId": "nha-trang-core-v1",
+  "status": "planned",
+  "bounds": {
+    "crs": "EPSG:4326",
+    "type": "bbox",
+    "values": [109.185, 12.225, 109.21, 12.255]
+  },
+  "sources": [
+    {
+      "sourceId": "openstreetmap-vietnam",
+      "title": "OpenStreetMap Nha Trang downtown Overpass snapshot",
+      "role": "roads, names, paths, land use, vegetation, and mapped places",
+      "custodian": "OpenStreetMap contributors",
+      "homepage": "https://www.openstreetmap.org/copyright",
+      "acquiredAt": "2026-08-02T04:44:10Z",
+      "observedAt": "2026-08-02T04:42:16Z",
+      "license": {
+        "id": "ODbL-1.0",
+        "url": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "attribution": "© OpenStreetMap contributors"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": {
+        "path": "data/world/nha-trang-core-v1/downtown-2026-08-02.overpass.json",
+        "mediaType": "application/json",
+        "sha256": "a020e8386a053d9bbd7fce6d55354e9c5a046eed851e50eaaf367aa243bbf8f2",
+        "bytes": 66252,
+        "bounds": {
+          "crs": "EPSG:4326",
+          "type": "bbox",
+          "values": [109.195, 12.239, 109.199, 12.2425]
+        },
+        "query": "data/world/nha-trang-core-v1/downtown-core.overpassql"
+      },
+      "review": {
+        "status": "approved",
+        "reviewedAt": "2026-08-02T04:44:10Z",
+        "notes": "Approved for the bounded preview build under ODbL 1.0. Retain attribution, the query, checksum, and derived-database/share-alike obligations; public release still requires the complete release gates."
+      }
+    },
+    {
+      "sourceId": "kartaview-street-imagery",
+      "title": "KartaView public street imagery",
+      "role": "quarantine-only muted facade palette and coarse rhythm observations",
+      "custodian": "Grab and KartaView Contributors",
+      "homepage": "https://kartaview.org/",
+      "acquiredAt": null,
+      "observedAt": null,
+      "license": {
+        "id": "CC-BY-SA-4.0",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "attribution": "© Grab and KartaView Contributors"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": null,
+      "review": {
+        "status": "candidate",
+        "reviewedAt": null,
+        "notes": "The adapter may discover public, provider-blurred JPEGs for private quarantine only. Every item is checksum-bound to a candidate and retains CC BY-SA attribution/share-alike, privacy, similarity, geographic, and publication review gates. No imagery is an approved world-release input."
+      }
+    },
+    {
+      "sourceId": "overture-maps",
+      "title": "Overture Maps",
+      "role": "building and transportation geometry comparison",
+      "custodian": "Overture Maps Foundation",
+      "homepage": "https://docs.overturemaps.org/getting-data/",
+      "acquiredAt": null,
+      "observedAt": null,
+      "license": {
+        "id": "review-required",
+        "url": "https://docs.overturemaps.org/attribution/",
+        "attribution": "Exact Overture release and per-theme source notices required"
+      },
+      "permissions": {
+        "commercialUse": null,
+        "modify": null,
+        "redistribute": null,
+        "offlineCache": null
+      },
+      "artifact": null,
+      "review": {
+        "status": "candidate",
+        "reviewedAt": null,
+        "notes": "Select an exact release and preserve its complete theme/source notices before approval."
+      }
+    },
+    {
+      "sourceId": "google-research-open-buildings",
+      "title": "Open Buildings",
+      "role": "building-footprint gap analysis only",
+      "custodian": "Google Research",
+      "homepage": "https://sites.research.google/gr/open-buildings/",
+      "acquiredAt": null,
+      "observedAt": null,
+      "license": {
+        "id": "review-required",
+        "url": "https://sites.research.google/gr/open-buildings/",
+        "attribution": "Exact Open Buildings product licence and attribution required"
+      },
+      "permissions": {
+        "commercialUse": null,
+        "modify": null,
+        "redistribute": null,
+        "offlineCache": null
+      },
+      "artifact": null,
+      "review": {
+        "status": "candidate",
+        "reviewedAt": null,
+        "notes": "This dataset is distinct from Google Maps content; pin an exact product and resolve its terms before approval."
+      }
+    },
+    {
+      "sourceId": "copernicus-dem-glo-30",
+      "title": "Copernicus DEM GLO-30",
+      "role": "macro terrain",
+      "custodian": "Copernicus Data Space Ecosystem",
+      "homepage": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+      "acquiredAt": null,
+      "observedAt": null,
+      "license": {
+        "id": "review-required",
+        "url": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+        "attribution": "Copernicus DEM source notice required"
+      },
+      "permissions": {
+        "commercialUse": null,
+        "modify": null,
+        "redistribute": null,
+        "offlineCache": null
+      },
+      "artifact": null,
+      "review": {
+        "status": "candidate",
+        "reviewedAt": null,
+        "notes": "Resolve the exact product licence and notices before acquisition."
+      }
+    },
+    {
+      "sourceId": "esa-worldcover",
+      "title": "ESA WorldCover",
+      "role": "broad vegetation and land cover",
+      "custodian": "European Space Agency WorldCover project",
+      "homepage": "https://esa-worldcover.org/en/data-access",
+      "acquiredAt": null,
+      "observedAt": null,
+      "license": {
+        "id": "review-required",
+        "url": "https://esa-worldcover.org/en/data-access",
+        "attribution": "Exact ESA WorldCover product licence and citation required"
+      },
+      "permissions": {
+        "commercialUse": null,
+        "modify": null,
+        "redistribute": null,
+        "offlineCache": null
+      },
+      "artifact": null,
+      "review": {
+        "status": "candidate",
+        "reviewedAt": null,
+        "notes": "Pin an exact product release, access date, and required citation before approval."
+      }
+    }
+  ],
+  "artifacts": []
+}

@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vincity.invalid/schemas/world/visual-evidence-v1.schema.json",
+  "title": "Vincity visual candidate and promotion evidence v1",
+  "oneOf": [
+    { "$ref": "#/$defs/pendingCandidateEvidence" },
+    { "$ref": "#/$defs/verifiedPromotionEvidence" }
+  ],
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    },
+    "technicalValidation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sha256"],
+      "properties": {
+        "status": { "const": "pass" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "pendingReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reviewerId", "reviewedAt", "approvedSha256"],
+      "properties": {
+        "status": { "const": "pending" },
+        "reviewerId": { "type": "null" },
+        "reviewedAt": { "type": "null" },
+        "approvedSha256": { "type": "null" }
+      }
+    },
+    "pendingPublication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "worldReleaseId"],
+      "properties": {
+        "status": { "const": "not-published" },
+        "worldReleaseId": { "type": "null" }
+      }
+    },
+    "stagedPublication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "worldReleaseId"],
+      "properties": {
+        "status": { "const": "staged-new-world-release" },
+        "worldReleaseId": { "$ref": "#/$defs/identifier" }
+      }
+    },
+    "signedAttestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "promotionId",
+        "kind",
+        "registryId",
+        "curatorId",
+        "baseWorldReleaseId",
+        "newWorldReleaseId",
+        "packId",
+        "featureId",
+        "candidateId",
+        "approvedSha256",
+        "approvedValidationSha256",
+        "approvedProvenanceSha256",
+        "approvedInputRightsSha256",
+        "approvedOutputLicenseSha256",
+        "reviewedAt",
+        "notes",
+        "signature"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "promotionId": { "$ref": "#/$defs/identifier" },
+        "kind": { "const": "human-curator-attestation" },
+        "registryId": { "$ref": "#/$defs/identifier" },
+        "curatorId": { "$ref": "#/$defs/identifier" },
+        "baseWorldReleaseId": { "$ref": "#/$defs/identifier" },
+        "newWorldReleaseId": { "$ref": "#/$defs/identifier" },
+        "packId": { "$ref": "#/$defs/identifier" },
+        "featureId": { "$ref": "#/$defs/identifier" },
+        "candidateId": { "$ref": "#/$defs/identifier" },
+        "approvedSha256": { "$ref": "#/$defs/sha256" },
+        "approvedValidationSha256": { "$ref": "#/$defs/sha256" },
+        "approvedProvenanceSha256": { "$ref": "#/$defs/sha256" },
+        "approvedInputRightsSha256": { "$ref": "#/$defs/sha256" },
+        "approvedOutputLicenseSha256": { "$ref": "#/$defs/sha256" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string", "minLength": 12, "maxLength": 2000 },
+        "signature": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["algorithm", "encoding", "keySha256", "value"],
+          "properties": {
+            "algorithm": { "const": "Ed25519" },
+            "encoding": { "const": "base64" },
+            "keySha256": { "$ref": "#/$defs/sha256" },
+            "value": {
+              "type": "string",
+              "minLength": 88,
+              "maxLength": 88,
+              "pattern": "^(?:[A-Za-z0-9+/]{4}){21}[A-Za-z0-9+/]{2}==$"
+            }
+          }
+        }
+      }
+    },
+    "pendingCandidateEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "worldReleaseId",
+        "featureId",
+        "canonicalConstraintSha256",
+        "request",
+        "candidate",
+        "technicalValidation",
+        "review",
+        "publication",
+        "limitations"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "worldReleaseId": { "$ref": "#/$defs/identifier" },
+        "featureId": { "$ref": "#/$defs/identifier" },
+        "canonicalConstraintSha256": { "$ref": "#/$defs/sha256" },
+        "request": { "type": "object" },
+        "candidate": { "type": "object" },
+        "technicalValidation": { "$ref": "#/$defs/technicalValidation" },
+        "review": { "$ref": "#/$defs/pendingReview" },
+        "publication": { "$ref": "#/$defs/pendingPublication" },
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    "verifiedPromotionEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "kind",
+        "baseWorldReleaseId",
+        "worldReleaseId",
+        "packId",
+        "featureId",
+        "candidateId",
+        "evidence",
+        "curator",
+        "humanAttestation",
+        "verification",
+        "publication",
+        "limitations"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "kind": { "const": "verified-visual-promotion-evidence" },
+        "baseWorldReleaseId": { "$ref": "#/$defs/identifier" },
+        "worldReleaseId": { "$ref": "#/$defs/identifier" },
+        "packId": { "$ref": "#/$defs/identifier" },
+        "featureId": { "$ref": "#/$defs/identifier" },
+        "candidateId": { "$ref": "#/$defs/identifier" },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "candidateSha256",
+            "validationSha256",
+            "provenanceSha256",
+            "inputRightsSha256",
+            "outputLicenseSha256"
+          ],
+          "properties": {
+            "candidateSha256": { "$ref": "#/$defs/sha256" },
+            "validationSha256": { "$ref": "#/$defs/sha256" },
+            "provenanceSha256": { "$ref": "#/$defs/sha256" },
+            "inputRightsSha256": { "$ref": "#/$defs/sha256" },
+            "outputLicenseSha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        "curator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["registryId", "curatorId", "keySha256"],
+          "properties": {
+            "registryId": { "$ref": "#/$defs/identifier" },
+            "curatorId": { "$ref": "#/$defs/identifier" },
+            "keySha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        "humanAttestation": { "$ref": "#/$defs/signedAttestation" },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "algorithm"],
+          "properties": {
+            "status": { "const": "verified" },
+            "algorithm": { "const": "Ed25519" }
+          }
+        },
+        "publication": { "$ref": "#/$defs/stagedPublication" },
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    }
+  }
+}

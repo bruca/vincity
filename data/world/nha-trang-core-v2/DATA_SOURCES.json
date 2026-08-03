@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "worldReleaseId": "nha-trang-core-v2",
+  "status": "planned",
+  "bounds": {
+    "crs": "EPSG:4326",
+    "type": "bbox",
+    "values": [109.1927, 12.239, 109.199, 12.2441]
+  },
+  "sources": [
+    {
+      "sourceId": "openstreetmap-vietnam",
+      "title": "OpenStreetMap Nha Trang downtown northwest expansion Overpass snapshot",
+      "role": "roads, names, paths, land use, vegetation, buildings, and mapped places",
+      "custodian": "OpenStreetMap contributors",
+      "homepage": "https://www.openstreetmap.org/copyright",
+      "acquiredAt": "2026-08-03T01:34:51Z",
+      "observedAt": "2026-08-03T01:33:21Z",
+      "license": {
+        "id": "ODbL-1.0",
+        "url": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "attribution": "© OpenStreetMap contributors"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": {
+        "path": "data/world/nha-trang-core-v2/downtown-northwest-2026-08-03.overpass.json",
+        "mediaType": "application/json",
+        "sha256": "bf95ab601e60ba8c69da26ad2059ff82e5165205723508bea6904ea2e046bf99",
+        "bytes": 152937,
+        "bounds": {
+          "crs": "EPSG:4326",
+          "type": "bbox",
+          "values": [109.1927, 12.239, 109.199, 12.2441]
+        },
+        "query": "data/world/nha-trang-core-v2/downtown-northwest.overpassql"
+      },
+      "review": {
+        "status": "approved",
+        "reviewedAt": "2026-08-03T01:34:51Z",
+        "notes": "Approved for the bounded northwest preview under ODbL 1.0. Preserve the exact query, timestamp, checksum, attribution, and derived-database/share-alike obligations. This remains an unpublished preview input."
+      }
+    },
+    {
+      "sourceId": "kartaview-street-imagery",
+      "title": "KartaView public street imagery",
+      "role": "quarantine-only muted facade palette and coarse rhythm observations",
+      "custodian": "Grab and KartaView Contributors",
+      "homepage": "https://kartaview.org/",
+      "acquiredAt": null,
+      "observedAt": null,
+      "license": {
+        "id": "CC-BY-SA-4.0",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "attribution": "© Grab and KartaView Contributors"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": null,
+      "review": {
+        "status": "candidate",
+        "reviewedAt": null,
+        "notes": "The adapter may discover public, provider-blurred JPEGs for private quarantine only. Each candidate stays bound to item-level provenance and all rights, privacy, similarity, geographic, and publication review gates. Imagery is not an approved world-release input."
+      }
+    }
+  ],
+  "artifacts": []
+}

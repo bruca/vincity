@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity QA"
+  short_description: "Verify gameplay, maps, APIs, and UI"
+  default_prompt: "Use $vincity-qa to verify a Vincity flow and report evidence."

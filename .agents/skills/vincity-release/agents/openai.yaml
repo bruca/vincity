@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Release"
+  short_description: "Package and verify portable releases"
+  default_prompt: "Use $vincity-release to prepare and verify a Vincity release."

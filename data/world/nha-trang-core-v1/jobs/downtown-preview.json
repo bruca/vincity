@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "jobId": "nha-trang-downtown-preview-build",
+  "releaseId": "nha-trang-core-v1",
+  "packId": "nha-trang-downtown-preview",
+  "mode": "preview",
+  "bounds": [109.195, 12.239, 109.199, 12.2425],
+  "source": {
+    "registrySourceId": "openstreetmap-vietnam",
+    "path": "data/world/nha-trang-core-v1/downtown-2026-08-02.overpass.json",
+    "sha256": "a020e8386a053d9bbd7fce6d55354e9c5a046eed851e50eaaf367aa243bbf8f2",
+    "bytes": 66252,
+    "license": "ODbL-1.0",
+    "attribution": "© OpenStreetMap contributors",
+    "acquiredAt": "2026-08-02T04:44:10Z"
+  },
+  "recipe": {
+    "id": "textured-city-massing",
+    "version": "2.0.0",
+    "seed": "nha-trang-downtown-art-v2"
+  }
+}

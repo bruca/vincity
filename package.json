@@ -1,0 +1,57 @@
+{
+  "name": "vincity",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A moddable, local-first JavaScript city game beginning in Nha Trang, Vietnam.",
+  "main": "src/server/server.mjs",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "start": "npm run build && npm run serve",
+    "serve": "node dist/src/server/server.mjs",
+    "dev": "node scripts/dev.js",
+    "world:build": "npm run validate:licenses && node scripts/build-world.js",
+    "world:build:development": "npm run validate:licenses && node scripts/build-development-worlds.js",
+    "world:stage:curator-preview": "npm run validate:licenses && node scripts/stage-curator-preview.js",
+    "world:stage:reviewed-visual": "npm run validate:licenses && node scripts/promote-approved-visual.js",
+    "foundry:run": "npm run validate:licenses && node scripts/run-foundry-job.js",
+    "world:street-imagery": "npm run validate:licenses && node scripts/run-street-imagery-worker.js",
+    "build:client": "npm run world:build && node scripts/prepare-client-public.js && vite build",
+    "build:client:development": "npm run world:build:development && vite build --mode development-preview",
+    "build:client:curator-review": "vite build --mode curator-review",
+    "serve:curator-preview": "vite --mode curator-review --host 127.0.0.1",
+    "build": "node scripts/build.js",
+    "clean": "node scripts/build.js --clean",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "test": "node --test test/*.test.js",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-include=src/**/*.mjs --test-coverage-exclude=src/client/app.mjs --test-coverage-exclude=src/client/babylonWorld.mjs --test-coverage-exclude=src/server/server.mjs --test-coverage-branches=80 --test-coverage-functions=85 --test-coverage-lines=90 --test test/*.test.js",
+    "test:e2e": "playwright test",
+    "test:e2e:curator-review": "playwright test --config playwright.curator.config.js",
+    "validate:licenses": "node scripts/validate-software-licenses.js",
+    "validate:data": "node scripts/validate-data-sources.js",
+    "validate:skills": "node scripts/validate-skills.js",
+    "validate:workflows": "node scripts/validate-workflows.js",
+    "check": "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage && npm run build"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.19.0",
+    "@babylonjs/loaders": "9.19.0",
+    "earcut": "3.2.3",
+    "express": "^5.2.1",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "jpeg-js": "0.4.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
+    "@playwright/test": "^1.62.1",
+    "eslint": "^10.8.0",
+    "prettier": "^3.9.6",
+    "vite": "^8.1.5",
+    "yaml": "^2.9.0"
+  }
+}

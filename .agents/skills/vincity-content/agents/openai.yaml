@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vincity Content"
+  short_description: "Create respectful Vietnamese city content"
+  default_prompt: "Use $vincity-content to add localized, provenance-aware city content."

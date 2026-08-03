@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Explore the open-data foundation for Vincity's Nha Trang world."
+    />
+    <meta name="theme-color" content="#155c4a" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Vincity — Nha Trang</title>
+  </head>
+  <body>
+    <main id="app">
+      <div
+        id="world"
+        role="region"
+        aria-label="Generated 3D game world of central Nha Trang"
+        aria-busy="true"
+      >
+        <canvas
+          id="world-canvas"
+          aria-label="Interactive generated 3D streets and buildings"
+          aria-describedby="overview-help movement-help nearby-road"
+          tabindex="0"
+        ></canvas>
+        <div class="world-vignette" aria-hidden="true"></div>
+        <div class="world-label-layer" data-world-label-layer></div>
+        <aside
+          id="exploration-hud"
+          class="exploration-hud"
+          aria-label="Street exploration controls"
+          hidden
+        >
+          <p id="nearby-road" class="nearby-road">Central Nha Trang</p>
+          <p id="transport-state" class="transport-state">Walking</p>
+          <p
+            id="nearest-vehicle-hint"
+            class="nearest-vehicle-hint"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            Nearest vehicle: mock scooter · move closer to use it
+          </p>
+          <p id="movement-help" class="movement-help">
+            <kbd>W</kbd>/<kbd>S</kbd> move · <kbd>Shift</kbd> + <kbd>W</kbd> run
+            · <kbd>A</kbd>/<kbd>D</kbd> turn · drag to look
+          </p>
+          <div class="exploration-actions">
+            <button
+              id="toggle-vehicle-button"
+              type="button"
+              aria-describedby="nearest-vehicle-hint"
+              aria-controls="transport-state"
+            >
+              <kbd id="vehicle-control-key">E</kbd>
+              <span id="toggle-vehicle-label">· Enter vehicle</span>
+            </button>
+            <button id="reset-player-button" type="button">
+              <kbd id="reset-control-key">R</kbd> · Reset position
+            </button>
+          </div>
+          <div
+            id="vehicle-touch-controls"
+            class="vehicle-touch-controls"
+            role="group"
+            aria-label="Touch vehicle controls"
+            hidden
+          >
+            <button
+              id="vehicle-touch-left"
+              type="button"
+              class="vehicle-touch-button"
+              data-vehicle-control="left"
+              aria-label="Turn left"
+            >
+              <span aria-hidden="true">←</span>
+              <small>Left</small>
+            </button>
+            <button
+              id="vehicle-touch-forward"
+              type="button"
+              class="vehicle-touch-button vehicle-touch-button--primary"
+              data-vehicle-control="forward"
+              aria-label="Move forward or accelerate"
+            >
+              <span aria-hidden="true">↑</span>
+              <small>Go</small>
+            </button>
+            <button
+              id="vehicle-touch-brake-reverse"
+              type="button"
+              class="vehicle-touch-button"
+              data-vehicle-control="brake-reverse"
+              aria-label="Brake or reverse"
+            >
+              <span aria-hidden="true">↓</span>
+              <small>Brake</small>
+            </button>
+            <button
+              id="vehicle-touch-right"
+              type="button"
+              class="vehicle-touch-button"
+              data-vehicle-control="right"
+              aria-label="Turn right"
+            >
+              <span aria-hidden="true">→</span>
+              <small>Right</small>
+            </button>
+            <button
+              id="vehicle-touch-enter-exit"
+              type="button"
+              class="vehicle-touch-button vehicle-touch-button--enter"
+              data-vehicle-control="enter-exit"
+              aria-label="Enter or exit vehicle"
+              aria-describedby="nearest-vehicle-hint"
+              aria-controls="transport-state"
+            >
+              <span aria-hidden="true">E</span>
+              <small>Enter / exit</small>
+            </button>
+          </div>
+        </aside>
+      </div>
+      <section class="game-panel" aria-labelledby="game-title">
+        <p class="eyebrow">Nha Trang core · foundation build</p>
+        <h1 id="game-title">Vincity</h1>
+        <p id="status" role="status" aria-live="polite">
+          Starting the Solo Realm…
+        </p>
+        <form
+          id="development-world-selector"
+          class="development-world-selector"
+          method="get"
+          aria-describedby="development-world-note"
+          hidden
+        >
+          <label for="development-world-select">Development world</label>
+          <div class="development-world-selector__controls">
+            <select id="development-world-select" name="world">
+              <option value="downtown">Downtown core · v1</option>
+              <option value="northwest">
+                Downtown + northwest · v2 preview
+              </option>
+            </select>
+            <button type="submit">Load preview</button>
+          </div>
+          <p id="development-world-note">
+            Reloads the game. The v2 inspection is temporary, unpublished, and
+            never written into your v1 Solo Realm save.
+          </p>
+        </form>
+        <div class="view-switcher" aria-label="Camera mode">
+          <button id="overview-button" type="button" aria-pressed="true">
+            Top-down
+          </button>
+          <button id="street-button" type="button" aria-pressed="false">
+            Street 3D
+          </button>
+        </div>
+        <p id="overview-help" class="overview-help">
+          Click any building or place sign to customize it · pinch or scroll to
+          zoom · double-click to focus
+        </p>
+        <div class="utility-actions">
+          <button
+            id="offline-pack-button"
+            type="button"
+            aria-describedby="offline-pack-status"
+          >
+            Download downtown for offline play
+          </button>
+          <button id="controls-button" type="button">Change controls</button>
+          <button id="creator-button" type="button" disabled>
+            Customize a building
+          </button>
+          <button
+            id="curator-preview-button"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="curator-preview-dialog"
+            hidden
+            disabled
+          >
+            Inspect pending visual
+          </button>
+        </div>
+        <p id="offline-pack-status" class="utility-status" role="status">
+          The offline pack downloads only when you ask for it.
+        </p>
+        <details>
+          <summary>What is available?</summary>
+          <p>
+            This preview is a generated, textured game-world pack—not live map
+            tiles. Building envelopes, streets, and place anchors come from a
+            pinned OpenStreetMap snapshot; heights and materials visibly use
+            deterministic defaults where source detail is missing.
+          </p>
+        </details>
+      </section>
+      <aside
+        id="world-summary"
+        class="world-summary"
+        aria-label="Loaded world details"
+      >
+        <span>Preparing local world data…</span>
+      </aside>
+      <section class="visually-hidden" aria-labelledby="world-directory-title">
+        <h2 id="world-directory-title">Loaded Nha Trang map directory</h2>
+        <h3>Named streets</h3>
+        <ul data-world-street-directory></ul>
+        <h3>Named places and reserved sites</h3>
+        <ul data-world-place-directory></ul>
+      </section>
+      <p class="attribution">
+        Map data © OpenStreetMap contributors · ODbL 1.0 ·
+        <a href="./THIRD_PARTY_SOFTWARE_NOTICES.md">Software licences</a>
+      </p>
+      <dialog id="controls-dialog" aria-labelledby="controls-title">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Local settings</p>
+            <h2 id="controls-title">Controls</h2>
+          </div>
+          <button id="close-controls-button" type="button">Close</button>
+        </div>
+        <p>
+          Choose an action, then press a new key. System keys and keys already
+          used by another action cannot be assigned.
+        </p>
+        <div id="controls-list" class="controls-list"></div>
+        <p id="controls-status" class="controls-status" role="status"></p>
+        <button id="reset-controls-button" type="button">
+          Restore default controls
+        </button>
+      </dialog>
+      <dialog
+        id="curator-preview-dialog"
+        class="curator-preview-dialog"
+        aria-labelledby="curator-preview-title"
+        aria-describedby="curator-preview-intro"
+      >
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Local curator review</p>
+            <h2 id="curator-preview-title">Pending building visual</h2>
+          </div>
+          <button id="curator-preview-close" type="button">Close</button>
+        </div>
+        <p id="curator-preview-intro" class="curator-preview-warning">
+          This is a privacy-redacted, generic derivative for local inspection.
+          It is not an approved façade, verified likeness, or published game
+          asset.
+        </p>
+        <section
+          class="curator-preview-target"
+          aria-labelledby="curator-preview-target-title"
+        >
+          <p id="curator-preview-target-title" class="field-label">
+            Mapped building envelope
+          </p>
+          <strong id="curator-preview-target">No candidate loaded</strong>
+          <span id="curator-preview-detail">
+            Candidate metadata is checked before model bytes are requested.
+          </span>
+        </section>
+        <dl class="curator-preview-gates" aria-label="Review gates">
+          <div>
+            <dt>Technical checks</dt>
+            <dd>Geometry, performance, and file safety passed.</dd>
+          </div>
+          <div>
+            <dt>Human checks</dt>
+            <dd>Privacy, rights, and similarity still require review.</dd>
+          </div>
+          <div>
+            <dt>Publication</dt>
+            <dd>Pending and not published.</dd>
+          </div>
+        </dl>
+        <p class="curator-preview-attribution">
+          © Grab and KartaView Contributors ·
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">
+            CC BY-SA 4.0
+          </a>
+          · colours muted and private metadata redacted
+        </p>
+        <div class="curator-preview-actions">
+          <button id="curator-preview-action" type="button" disabled>
+            Preview candidate
+          </button>
+          <button id="curator-preview-clear" type="button" hidden>
+            Hide preview
+          </button>
+        </div>
+        <p
+          id="curator-preview-status"
+          class="curator-preview-status"
+          role="status"
+          aria-live="polite"
+        >
+          Opening this inspector does not download the candidate model.
+        </p>
+      </dialog>
+      <dialog
+        id="creator-dialog"
+        class="creator-dialog"
+        aria-labelledby="creator-title"
+        aria-describedby="creator-intro"
+      >
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Solo Realm · local preview</p>
+            <h2 id="creator-title">Create a 3D building</h2>
+          </div>
+          <button id="close-creator-button" type="button">Close</button>
+        </div>
+        <p id="creator-intro" class="creator-intro">
+          Upload one exterior photo, then choose one of three 3D mock styles.
+          The mock stays inside the mapped building footprint.
+        </p>
+
+        <section class="creator-target" aria-labelledby="creator-target-title">
+          <p id="creator-target-title" class="field-label">Selected building</p>
+          <strong id="creator-target-name">No building selected</strong>
+          <span id="creator-target-detail">
+            Close this panel and click a building or a visible place sign.
+          </span>
+        </section>
+
+        <form id="creator-form">
+          <label class="creator-upload">
+            <span>1. Upload a building photo</span>
+            <input
+              id="creator-image"
+              name="image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              required
+              aria-describedby="creator-image-help creator-image-status"
+            />
+          </label>
+          <p id="creator-image-help" class="field-help">
+            JPEG, PNG, or WebP up to 12 MiB. The browser resizes it to 2048 px
+            and re-encodes it before storage or upload, removing EXIF and GPS
+            metadata.
+          </p>
+          <p id="creator-image-status" class="field-help" role="status"></p>
+
+          <label class="creator-choice creator-rights-confirmation">
+            <input id="creator-rights-confirmation" type="checkbox" required />
+            <span>
+              2. I took and own this lawful public-place photo. It has no
+              recognizable people, minors, readable plates, or private details.
+              I allow Vincity to create, review, and use an approved generic
+              unbranded mockup, and understand this does not give me ownership
+              of the real place or brand.
+            </span>
+          </label>
+
+          <button id="creator-generate-button" type="submit" disabled>
+            Create 3 mockups
+          </button>
+          <p
+            id="creator-status"
+            class="creator-status"
+            role="status"
+            aria-live="polite"
+          >
+            Choose a photo to begin. Nothing has been uploaded yet.
+          </p>
+        </form>
+
+        <section
+          id="creator-samples"
+          class="creator-samples"
+          aria-labelledby="creator-samples-title"
+          hidden
+        >
+          <div class="creator-samples-heading">
+            <div>
+              <p class="field-label">3D choices</p>
+              <h3 id="creator-samples-title">Choose one style</h3>
+            </div>
+            <span class="creator-samples-count">3 mockups</span>
+          </div>
+          <p class="creator-samples-note">
+            These are local procedural 3D mockups. Your photo supplies colours
+            only—it is not an AI reconstruction. Nothing is approved or
+            published.
+          </p>
+          <div id="creator-sample-list" class="creator-sample-list"></div>
+          <p
+            id="creator-sample-status"
+            class="creator-status"
+            role="status"
+            aria-live="polite"
+          ></p>
+        </section>
+
+        <button id="creator-retry-button" type="button" hidden>
+          Retry saved upload
+        </button>
+      </dialog>
+      <noscript>Vincity requires JavaScript to run.</noscript>
+    </main>
+    <script type="module" src="/src/client/app.mjs"></script>
+  </body>
+</html>

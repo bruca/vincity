@@ -1,0 +1,181 @@
+name: Approved issue to PR
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-agent-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    name: Authorize maintainer label
+    if: github.event.label.name == 'agent-approved'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - name: Verify labeler has write access
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              username: context.actor
+            });
+            if (!['admin', 'maintain', 'write'].includes(data.permission)) {
+              core.setFailed('Only a maintainer may approve agent generation.');
+            }
+
+  generate:
+    name: Generate bounded patch
+    needs: authorize
+    if: vars.VINCITY_METERED_AI_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install trusted dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Generate implementation patch
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-5.6' }}
+          OPENAI_REASONING_EFFORT: ${{ vars.OPENAI_REASONING_EFFORT || 'medium' }}
+        run: node scripts/agent-implement.js --output artifacts
+      - name: Upload generated patch
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: generated-agent-change
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 3
+
+  validate:
+    name: Validate without secrets or write token
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download generated patch
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: generated-agent-change
+          path: artifacts
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Validate and apply patch
+        run: |
+          node scripts/agent-implement.js --validate-patch artifacts/agent.patch
+          git apply --check artifacts/agent.patch
+          git apply artifacts/agent.patch
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Validate patched repository
+        run: npm run check
+
+  publish:
+    name: Publish review-only pull request
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      AGENT_BRANCH: issue-${{ github.event.issue.number }}-agent-${{ github.run_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Download original patch after validation
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: generated-agent-change
+          path: artifacts
+      - name: Apply and push reviewed branch candidate
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          node scripts/agent-implement.js --validate-patch artifacts/agent.patch
+          git apply --index artifacts/agent.patch
+          git diff --cached --quiet && { echo 'Generated patch made no changes.'; exit 1; }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -b "$AGENT_BRANCH"
+          git commit -m "Implement approved issue #$ISSUE_NUMBER"
+          git push --set-upstream origin "$AGENT_BRANCH"
+      - name: Open pull request and request review
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const result = JSON.parse(fs.readFileSync('artifacts/agent-result.json', 'utf8'));
+            const issueNumber = Number(process.env.ISSUE_NUMBER);
+            const tests = result.tests.length
+              ? result.tests.map((test) => `- ${test.replaceAll('@', '@\u200b')}`).join('\n')
+              : '- npm run check';
+            const safeSummary = result.summary.replaceAll('@', '@\u200b');
+            const safeTitle = context.payload.issue.title.replaceAll('@', '@\u200b');
+            const { data: pull } = await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Issue #${issueNumber}: ${safeTitle}`,
+              head: process.env.AGENT_BRANCH,
+              base: context.payload.repository.default_branch,
+              body: `Closes #${issueNumber}\n\n## Generated summary\n\n${safeSummary}\n\n## Reported tests\n\n${tests}\n\n> Generated automatically, validated without write credentials, and awaiting human review.`
+            });
+            for (const label of [
+              { name: 'agent-generated', color: '7057ff' },
+              { name: 'needs-review', color: 'fbca04' }
+            ]) {
+              try {
+                await github.rest.issues.getLabel({ ...context.repo, name: label.name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                await github.rest.issues.createLabel({ ...context.repo, ...label });
+              }
+            }
+            await github.rest.issues.addLabels({
+              ...context.repo,
+              issue_number: pull.number,
+              labels: ['agent-generated', 'needs-review']
+            });
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: issueNumber,
+              body: `A validated, review-only pull request is ready: ${pull.html_url}`
+            });

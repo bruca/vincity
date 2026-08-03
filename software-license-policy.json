@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "policyId": "foss-no-required-paid-service-v1",
+  "requiredHostedServices": [],
+  "allowedLicenseIds": {
+    "runtime": [
+      "0BSD",
+      "Apache-2.0",
+      "BlueOak-1.0.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MIT"
+    ],
+    "development": [
+      "0BSD",
+      "Apache-2.0",
+      "BlueOak-1.0.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MIT",
+      "MPL-2.0"
+    ]
+  }
+}

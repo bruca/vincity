@@ -1,0 +1,12 @@
+{
+  "name": "Vincity — Nha Trang",
+  "short_name": "Vincity",
+  "description": "A local-first open-world exploration game built from licensed Nha Trang data.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#b9dde5",
+  "theme_color": "#155c4a",
+  "lang": "vi-VN",
+  "categories": ["games"]
+}
