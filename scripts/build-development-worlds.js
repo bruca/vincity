@@ -11,7 +11,7 @@ const {
 } = require("./build-world");
 
 const projectRoot = path.resolve(__dirname, "..");
-const northwestJob = path.join(
+const currentJob = path.join(
   projectRoot,
   "data",
   "world",
@@ -19,13 +19,11 @@ const northwestJob = path.join(
   "jobs",
   "downtown-northwest-preview.json",
 );
+const currentPackId = "nha-trang-downtown-northwest-preview";
+const currentReleaseId = "nha-trang-core-v2";
 const developmentParent = path.dirname(developmentGeneratedPublicRoot);
-const expectedPackIds = Object.freeze([
-  "nha-trang-downtown-northwest-preview",
-  "nha-trang-downtown-preview",
-]);
 
-function assertExactStagedRoot(stagedRoot, downtown, northwest) {
+function assertExactStagedRoot(stagedRoot, current) {
   const expectedRootEntries = [
     ...fs.readdirSync(path.join(projectRoot, "src", "client", "public")).sort(),
     "worlds",
@@ -42,20 +40,17 @@ function assertExactStagedRoot(stagedRoot, downtown, northwest) {
   }
   const worldsRoot = path.join(stagedRoot, "worlds");
   const worldEntries = fs.readdirSync(worldsRoot, { withFileTypes: true });
-  const actualPackIds = worldEntries.map((entry) => entry.name).sort();
   if (
-    worldEntries.some(
-      (entry) => !entry.isDirectory() || entry.isSymbolicLink(),
-    ) ||
-    actualPackIds.length !== expectedPackIds.length ||
-    actualPackIds.some((packId, index) => packId !== expectedPackIds[index]) ||
-    downtown.manifest.packId !== "nha-trang-downtown-preview" ||
-    downtown.manifest.releaseId !== "nha-trang-core-v1" ||
-    northwest.manifest.packId !== "nha-trang-downtown-northwest-preview" ||
-    northwest.manifest.releaseId !== "nha-trang-core-v2"
+    worldEntries.length !== 1 ||
+    !worldEntries[0].isDirectory() ||
+    worldEntries[0].isSymbolicLink() ||
+    worldEntries[0].name !== currentPackId ||
+    current.manifest.packId !== currentPackId ||
+    current.manifest.releaseId !== currentReleaseId ||
+    current.manifest.developmentVisualPreview !== undefined
   ) {
     throw new Error(
-      "Development public staging must contain exactly v1 and v2.",
+      "Development staging must contain only the current v2 pack.",
     );
   }
 }
@@ -75,17 +70,12 @@ function replaceDevelopmentPublicRoot(stagedRoot) {
     path.join(developmentParent, `.public.previous-${process.pid}`),
     "Previous development public root",
   );
-  assertDirectoryPathHasNoSymlinks(
-    previousRoot,
-    "Previous development public root",
-  );
+  assertDirectoryPathHasNoSymlinks(previousRoot, "Previous development root");
   if (fs.existsSync(previousRoot)) {
     fs.rmSync(previousRoot, { force: true, recursive: true });
   }
   const hadPrevious = fs.existsSync(developmentGeneratedPublicRoot);
-  if (hadPrevious) {
-    fs.renameSync(developmentGeneratedPublicRoot, previousRoot);
-  }
+  if (hadPrevious) fs.renameSync(developmentGeneratedPublicRoot, previousRoot);
   try {
     fs.renameSync(stagedRoot, developmentGeneratedPublicRoot);
   } catch (error) {
@@ -95,19 +85,12 @@ function replaceDevelopmentPublicRoot(stagedRoot) {
     throw error;
   }
   if (hadPrevious) {
-    assertDirectoryPathHasNoSymlinks(
-      previousRoot,
-      "Previous development public root",
-    );
+    assertDirectoryPathHasNoSymlinks(previousRoot, "Previous development root");
     fs.rmSync(previousRoot, { force: true, recursive: true });
   }
 }
 
-/**
- * Stage the two exact packs exposed by the local development selector.
- * The v1 pack retains its code-only technical candidate; v2 remains the
- * canonical unpublished base pack unless the separate curator command is used.
- */
+/** Stage the single current v2 world used by the local browser. */
 async function run({ logger = console } = {}) {
   assertDirectoryPathHasNoSymlinks(
     developmentParent,
@@ -123,64 +106,37 @@ async function run({ logger = console } = {}) {
   if (fs.existsSync(stagedRoot)) {
     fs.rmSync(stagedRoot, { force: true, recursive: true });
   }
-  let downtown;
-  let northwest;
   try {
-    downtown = await buildWorld(undefined, {
-      includeDevelopmentVisualPreview: true,
-      useDevelopmentOutput: true,
-      outputPublicRoot: stagedRoot,
-      logger,
-    });
-    northwest = await buildWorld(northwestJob, {
+    const current = await buildWorld(currentJob, {
       includeDevelopmentVisualPreview: false,
       useDevelopmentOutput: true,
       outputPublicRoot: stagedRoot,
       logger,
     });
-    assertExactStagedRoot(stagedRoot, downtown, northwest);
+    assertExactStagedRoot(stagedRoot, current);
     replaceDevelopmentPublicRoot(stagedRoot);
+    const packRoot = path.join(
+      developmentGeneratedPublicRoot,
+      "worlds",
+      current.manifest.packId,
+    );
+    logger.log(
+      JSON.stringify({
+        service: "world-builder",
+        event: "development_world_staged",
+        releaseId: current.manifest.releaseId,
+        packId: current.manifest.packId,
+        publicationStatus: "not-published",
+      }),
+    );
+    return Object.freeze({ current: { ...current, packRoot } });
   } catch (error) {
     if (fs.existsSync(stagedRoot)) {
-      assertDirectoryPathHasNoSymlinks(
-        stagedRoot,
-        "Failed development public stage",
-      );
+      assertDirectoryPathHasNoSymlinks(stagedRoot, "Failed development stage");
       fs.rmSync(stagedRoot, { force: true, recursive: true });
     }
     throw error;
   }
-  const finalDowntownRoot = path.join(
-    developmentGeneratedPublicRoot,
-    "worlds",
-    downtown.manifest.packId,
-  );
-  const finalNorthwestRoot = path.join(
-    developmentGeneratedPublicRoot,
-    "worlds",
-    northwest.manifest.packId,
-  );
-  logger.log(
-    JSON.stringify({
-      service: "world-builder",
-      event: "development_world_catalogue_staged",
-      packs: [
-        {
-          releaseId: downtown.manifest.releaseId,
-          packId: downtown.manifest.packId,
-        },
-        {
-          releaseId: northwest.manifest.releaseId,
-          packId: northwest.manifest.packId,
-        },
-      ],
-      publicationStatus: "not-published",
-    }),
-  );
-  return Object.freeze({
-    downtown: { ...downtown, packRoot: finalDowntownRoot },
-    northwest: { ...northwest, packRoot: finalNorthwestRoot },
-  });
 }
 
 if (require.main === module) {
@@ -188,7 +144,7 @@ if (require.main === module) {
     console.error(
       JSON.stringify({
         service: "world-builder",
-        event: "development_world_catalogue_failed",
+        event: "development_world_build_failed",
         code: error.code || "development_world_build_failed",
         message: error.message,
       }),
@@ -199,7 +155,7 @@ if (require.main === module) {
 
 module.exports = {
   assertExactStagedRoot,
-  northwestJob,
+  currentJob,
   replaceDevelopmentPublicRoot,
   run,
 };

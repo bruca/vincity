@@ -527,6 +527,6 @@ export function mapPressedCodesToActions(settings, pressedCodes, mode) {
         canonicalPressed.has(code),
       ),
   );
-  if (mode === "street" && sprintPressed) actions.push("sprint");
+  if (sprintPressed) actions.push("sprint");
   return deepFreeze({ ok: true, actions, error: null });
 }

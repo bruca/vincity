@@ -30,7 +30,7 @@
         <aside
           id="exploration-hud"
           class="exploration-hud"
-          aria-label="Street exploration controls"
+          aria-label="Street 3D exploration controls"
           hidden
         >
           <p id="nearby-road" class="nearby-road">Central Nha Trang</p>
@@ -46,7 +46,8 @@
           </p>
           <p id="movement-help" class="movement-help">
             <kbd>W</kbd>/<kbd>S</kbd> move · <kbd>Shift</kbd> + <kbd>W</kbd> run
-            · <kbd>A</kbd>/<kbd>D</kbd> turn · drag to look
+            · <kbd>A</kbd>/<kbd>D</kbd> turn · tap open ground to run there ·
+            drag to look
           </p>
           <div class="exploration-actions">
             <button
@@ -74,6 +75,7 @@
               type="button"
               class="vehicle-touch-button"
               data-vehicle-control="left"
+              data-touch-movement="turn-left"
               aria-label="Turn left"
             >
               <span aria-hidden="true">←</span>
@@ -84,6 +86,7 @@
               type="button"
               class="vehicle-touch-button vehicle-touch-button--primary"
               data-vehicle-control="forward"
+              data-touch-movement="forward"
               aria-label="Move forward or accelerate"
             >
               <span aria-hidden="true">↑</span>
@@ -94,6 +97,7 @@
               type="button"
               class="vehicle-touch-button"
               data-vehicle-control="brake-reverse"
+              data-touch-movement="reverse-brake"
               aria-label="Brake or reverse"
             >
               <span aria-hidden="true">↓</span>
@@ -104,6 +108,7 @@
               type="button"
               class="vehicle-touch-button"
               data-vehicle-control="right"
+              data-touch-movement="turn-right"
               aria-label="Turn right"
             >
               <span aria-hidden="true">→</span>
@@ -123,46 +128,96 @@
             </button>
           </div>
         </aside>
+        <div
+          id="overview-movement-controls"
+          class="overview-movement-controls"
+          role="group"
+          aria-label="Top-down character movement"
+          hidden
+        >
+          <button
+            type="button"
+            class="vehicle-touch-button"
+            data-touch-movement="turn-left"
+            aria-label="Turn character left"
+          >
+            <span aria-hidden="true">←</span>
+            <small>Left</small>
+          </button>
+          <button
+            type="button"
+            class="vehicle-touch-button vehicle-touch-button--primary"
+            data-touch-movement="forward"
+            aria-label="Move character forward"
+          >
+            <span aria-hidden="true">↑</span>
+            <small>Go</small>
+          </button>
+          <button
+            type="button"
+            class="vehicle-touch-button"
+            data-touch-movement="reverse-brake"
+            aria-label="Move character backward"
+          >
+            <span aria-hidden="true">↓</span>
+            <small>Back</small>
+          </button>
+          <button
+            type="button"
+            class="vehicle-touch-button"
+            data-touch-movement="turn-right"
+            aria-label="Turn character right"
+          >
+            <span aria-hidden="true">→</span>
+            <small>Right</small>
+          </button>
+        </div>
+        <nav class="map-action-dock" aria-label="Map and player view">
+          <button
+            id="locate-player-button"
+            class="map-square-button map-square-button--player"
+            type="button"
+            aria-label="Find my character on the map"
+          >
+            <span class="player-avatar-icon" aria-hidden="true">
+              <span></span>
+            </span>
+            <small>You</small>
+          </button>
+          <div class="view-switcher" role="group" aria-label="Camera mode">
+            <button
+              id="overview-button"
+              class="map-square-button map-square-button--map"
+              type="button"
+              aria-pressed="true"
+              aria-label="Switch to Top-down map"
+            >
+              <span aria-hidden="true"></span>
+              <small>Map</small>
+            </button>
+            <button
+              id="street-button"
+              class="map-square-button map-square-button--street"
+              type="button"
+              aria-pressed="false"
+              aria-label="Switch to Street 3D"
+            >
+              <span aria-hidden="true"></span>
+              <small>3D</small>
+            </button>
+          </div>
+        </nav>
       </div>
       <section class="game-panel" aria-labelledby="game-title">
-        <p class="eyebrow">Nha Trang core · foundation build</p>
+        <p class="eyebrow">Nha Trang · city diorama preview</p>
         <h1 id="game-title">Vincity</h1>
         <p id="status" role="status" aria-live="polite">
           Starting the Solo Realm…
         </p>
-        <form
-          id="development-world-selector"
-          class="development-world-selector"
-          method="get"
-          aria-describedby="development-world-note"
-          hidden
-        >
-          <label for="development-world-select">Development world</label>
-          <div class="development-world-selector__controls">
-            <select id="development-world-select" name="world">
-              <option value="downtown">Downtown core · v1</option>
-              <option value="northwest">
-                Downtown + northwest · v2 preview
-              </option>
-            </select>
-            <button type="submit">Load preview</button>
-          </div>
-          <p id="development-world-note">
-            Reloads the game. The v2 inspection is temporary, unpublished, and
-            never written into your v1 Solo Realm save.
-          </p>
-        </form>
-        <div class="view-switcher" aria-label="Camera mode">
-          <button id="overview-button" type="button" aria-pressed="true">
-            Top-down
-          </button>
-          <button id="street-button" type="button" aria-pressed="false">
-            Street 3D
-          </button>
-        </div>
         <p id="overview-help" class="overview-help">
-          Click any building or place sign to customize it · pinch or scroll to
-          zoom · double-click to focus
+          Use W/S to move and A/D to turn your character · swipe to pan · pinch
+          or scroll to zoom · tap open ground to run there · double-click to
+          focus
         </p>
         <div class="utility-actions">
           <button
@@ -173,9 +228,6 @@
             Download downtown for offline play
           </button>
           <button id="controls-button" type="button">Change controls</button>
-          <button id="creator-button" type="button" disabled>
-            Customize a building
-          </button>
           <button
             id="curator-preview-button"
             type="button"
@@ -204,6 +256,7 @@
         id="world-summary"
         class="world-summary"
         aria-label="Loaded world details"
+        hidden
       >
         <span>Preparing local world data…</span>
       </aside>
@@ -303,107 +356,6 @@
         >
           Opening this inspector does not download the candidate model.
         </p>
-      </dialog>
-      <dialog
-        id="creator-dialog"
-        class="creator-dialog"
-        aria-labelledby="creator-title"
-        aria-describedby="creator-intro"
-      >
-        <div class="dialog-heading">
-          <div>
-            <p class="eyebrow">Solo Realm · local preview</p>
-            <h2 id="creator-title">Create a 3D building</h2>
-          </div>
-          <button id="close-creator-button" type="button">Close</button>
-        </div>
-        <p id="creator-intro" class="creator-intro">
-          Upload one exterior photo, then choose one of three 3D mock styles.
-          The mock stays inside the mapped building footprint.
-        </p>
-
-        <section class="creator-target" aria-labelledby="creator-target-title">
-          <p id="creator-target-title" class="field-label">Selected building</p>
-          <strong id="creator-target-name">No building selected</strong>
-          <span id="creator-target-detail">
-            Close this panel and click a building or a visible place sign.
-          </span>
-        </section>
-
-        <form id="creator-form">
-          <label class="creator-upload">
-            <span>1. Upload a building photo</span>
-            <input
-              id="creator-image"
-              name="image"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              required
-              aria-describedby="creator-image-help creator-image-status"
-            />
-          </label>
-          <p id="creator-image-help" class="field-help">
-            JPEG, PNG, or WebP up to 12 MiB. The browser resizes it to 2048 px
-            and re-encodes it before storage or upload, removing EXIF and GPS
-            metadata.
-          </p>
-          <p id="creator-image-status" class="field-help" role="status"></p>
-
-          <label class="creator-choice creator-rights-confirmation">
-            <input id="creator-rights-confirmation" type="checkbox" required />
-            <span>
-              2. I took and own this lawful public-place photo. It has no
-              recognizable people, minors, readable plates, or private details.
-              I allow Vincity to create, review, and use an approved generic
-              unbranded mockup, and understand this does not give me ownership
-              of the real place or brand.
-            </span>
-          </label>
-
-          <button id="creator-generate-button" type="submit" disabled>
-            Create 3 mockups
-          </button>
-          <p
-            id="creator-status"
-            class="creator-status"
-            role="status"
-            aria-live="polite"
-          >
-            Choose a photo to begin. Nothing has been uploaded yet.
-          </p>
-        </form>
-
-        <section
-          id="creator-samples"
-          class="creator-samples"
-          aria-labelledby="creator-samples-title"
-          hidden
-        >
-          <div class="creator-samples-heading">
-            <div>
-              <p class="field-label">3D choices</p>
-              <h3 id="creator-samples-title">Choose one style</h3>
-            </div>
-            <span class="creator-samples-count">3 mockups</span>
-          </div>
-          <p class="creator-samples-note">
-            These are local procedural 3D mockups. Your photo supplies colours
-            only—it is not an AI reconstruction. Nothing is approved or
-            published.
-          </p>
-          <div id="creator-sample-list" class="creator-sample-list"></div>
-          <p
-            id="creator-sample-status"
-            class="creator-status"
-            role="status"
-            aria-live="polite"
-          ></p>
-        </section>
-
-        <button id="creator-retry-button" type="button" hidden>
-          Retry saved upload
-        </button>
       </dialog>
       <noscript>Vincity requires JavaScript to run.</noscript>
     </main>

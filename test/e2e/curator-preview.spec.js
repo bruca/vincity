@@ -219,10 +219,13 @@ test("curator review stays ephemeral and fetches the model only after Preview", 
     "data-world-pack-id",
     "nha-trang-downtown-northwest-preview",
   );
-  await expect(world).toHaveAttribute("data-world-persistence", "temporary");
+  await expect(world).toHaveAttribute(
+    "data-world-persistence",
+    "curator-session",
+  );
   await expect(page.locator("#offline-pack-button")).toBeHidden();
-  await expect(page.locator("#creator-button")).toBeHidden();
-  await expect(page.locator("#development-world-selector")).toBeHidden();
+  await expect(page.locator("#building-info-button")).toHaveCount(0);
+  await expect(page.locator("#development-world-selector")).toHaveCount(0);
   await expect(canvas).toHaveAttribute("data-curator-visual-state", "ready");
 
   const modelPath = `/${closure.model.url}`;

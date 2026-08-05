@@ -1,0 +1,514 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-retro-urban-kit-2.0-19201cbcb0d9",
+  "kit": {
+    "name": "Retro Urban Kit",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/retro-urban-kit",
+    "pageDeclaredVersion": "2.0",
+    "pageDeclaredFileCount": 120,
+    "pageDeclaredCategory": "3D / Retro"
+  },
+  "source": {
+    "archiveUrl": "https://www.kenney.nl/media/pages/assets/retro-urban-kit/8314d4db22-1738147509/kenney_retro-urban-kit.zip",
+    "archiveBytes": 2161463,
+    "archiveSha256": "19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca",
+    "archiveGlbCount": 124,
+    "archiveLicenseDeclaredVersion": "2.0",
+    "archiveLicenseCreationTime": "29-01-2025 11:43",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 718,
+      "sha256": "83d0de4f34000323da12cf54bc542dbc24ba48cfad101510dccddaa69483ebeb",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1224,
+    "sha256": "7f6d978713d96afd31b5ecb72e03eada7790d1040d8f08946f3f9190acd5d720"
+  },
+  "usage": {
+    "role": "generic-storefront-and-apartment-cosmetic-modules",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "Modules may decorate a source-derived envelope only; they cannot claim a real facade, shop, tenant, or interior."
+  },
+  "assets": [
+    {
+      "id": "wall-a",
+      "path": "models/wall-a.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-solid-module-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3352,
+      "sha256": "6fceda24c30d2c22694f232f03fe2115fb1a462046fbbf719a90eea10dc9af00",
+      "dependencies": ["wall-lines", "concrete"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-a-door",
+      "path": "models/wall-a-door.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-door-module-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6100,
+      "sha256": "554f1c0cedac9b31b73ee8c623395059a4bca05290ecf8f6a8920363d6f487bf",
+      "dependencies": ["wall-lines", "concrete", "metal", "doors"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-a-window",
+      "path": "models/wall-a-window.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-window-module-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6016,
+      "sha256": "4a5ecc11c1c8820f555375ccabb426c6420ebd2bc9c7bcb5f2c472f655c3b03b",
+      "dependencies": ["concrete", "wall-lines", "metal", "windows"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-a-flat-garage",
+      "path": "models/wall-a-flat-garage.glb",
+      "kind": "building-module",
+      "semanticCategory": "storefront-wide-opening-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3920,
+      "sha256": "0cbb275ad1b00e9689bdca03a5448ae36ecb93a6d570fb1240af8a5f3a72a7ba",
+      "dependencies": ["wall-garage", "wall", "concrete"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, 0],
+        "max": [0.5, 1, 0.10000000149011612]
+      }
+    },
+    {
+      "id": "wall-a-open",
+      "path": "models/wall-a-open.glb",
+      "kind": "building-module",
+      "semanticCategory": "storefront-open-bay-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6976,
+      "sha256": "82b153c90f63dbec15fcde89dce20ce752b129c668225edfd0982e6e34a0797f",
+      "dependencies": ["concrete", "wall-lines"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-a-roof-detailed",
+      "path": "models/wall-a-roof-detailed.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-roof-module-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6012,
+      "sha256": "dbce71e1a0ff4d98ad5369cbce6f873f4e54a188c0e220af6d493f98a20121da",
+      "dependencies": ["concrete", "roof", "wall-lines"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5685821771621704, 0, -0.5],
+        "max": [0.5685821771621704, 0.5, 0.5]
+      }
+    },
+    {
+      "id": "wall-b",
+      "path": "models/wall-b.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-solid-module-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3352,
+      "sha256": "8fca42a344b37c34add41c6dda88ee35899b26444237f88b7f0fe9da14f09e28",
+      "dependencies": ["metal-wall", "concrete"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-b-door",
+      "path": "models/wall-b-door.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-door-module-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6192,
+      "sha256": "1a47116484e5ad3539cf01e39f8dfd5e0c8ae5be6ea1f85d686707b009f4c0e2",
+      "dependencies": ["metal-wall", "concrete", "metal", "doors"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-b-window",
+      "path": "models/wall-b-window.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-window-module-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6004,
+      "sha256": "b579cff0a0c17ff69a37abd87bb9ef9b9cd06ce4538a00368b75d3ed1a47e96f",
+      "dependencies": ["concrete", "metal-wall", "metal", "windows"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-b-flat-garage",
+      "path": "models/wall-b-flat-garage.glb",
+      "kind": "building-module",
+      "semanticCategory": "storefront-wide-opening-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3436,
+      "sha256": "94def59d3f6661b0606b90424e8894a6dab2e3b095256c5e979c16ae9131b152",
+      "dependencies": ["metal-wall", "wall-garage"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, 0],
+        "max": [0.5, 1, 0.10000000149011612]
+      }
+    },
+    {
+      "id": "wall-b-open",
+      "path": "models/wall-b-open.glb",
+      "kind": "building-module",
+      "semanticCategory": "storefront-open-bay-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6976,
+      "sha256": "8e0d33339f95b01401cf4a883d6644feef6592d6cd243f3059b292f7b55e9fdc",
+      "dependencies": ["concrete", "metal-wall"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5]
+      }
+    },
+    {
+      "id": "wall-b-roof-detailed",
+      "path": "models/wall-b-roof-detailed.glb",
+      "kind": "building-module",
+      "semanticCategory": "apartment-roof-module-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6040,
+      "sha256": "bee6ad77829a1e2881f124688d165688d978c87f52a8b8067d2feb6ccbd4e60e",
+      "dependencies": ["concrete", "roof-plates", "metal-wall"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5685821771621704, 0, -0.5],
+        "max": [0.5685821771621704, 0.5, 0.5]
+      }
+    },
+    {
+      "id": "balcony-type-a",
+      "path": "models/balcony-type-a.glb",
+      "kind": "facade-prop",
+      "semanticCategory": "apartment-balcony",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3352,
+      "sha256": "3ec0748d51787d9754444dbdcc17b5aa4cd6c5c01f47614b06a0b06e2ced9acf",
+      "dependencies": ["bars"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.14187267422676086],
+        "max": [0.5, 0.280790776014328, 0.14187267422676086]
+      }
+    },
+    {
+      "id": "detail-awning-wide",
+      "path": "models/detail-awning-wide.glb",
+      "kind": "facade-prop",
+      "semanticCategory": "storefront-awning",
+      "mediaType": "model/gltf-binary",
+      "bytes": 4020,
+      "sha256": "77ea699e4d3c668d909e549e236766feaa8c4d3438ef66234a5d81b46fef5821",
+      "dependencies": ["roof"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.15000000596046448],
+        "max": [0.5, 0.280790776014328, 0.15000000596046448]
+      }
+    },
+    {
+      "id": "bars",
+      "path": "models/Textures/bars.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 2309,
+      "sha256": "960c907c1f0bffa1de5fd4c3e690eac41e3e5907815be09aab17feae4bfebfea",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "concrete",
+      "path": "models/Textures/concrete.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 5018,
+      "sha256": "3431cb462e8f8c120d29c23fa06e730ae488fceeb3e8d86945724675ff2be294",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "doors",
+      "path": "models/Textures/doors.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4381,
+      "sha256": "8c5b729739cde0c9eae9f62ffe4acd194bbdba99cdd83e628bc638f0a45acf8d",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "metal",
+      "path": "models/Textures/metal.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4930,
+      "sha256": "3893724d52a5788341345e16319fb8f5f7182d588b5d5b2babf577176ca3d701",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "metal-wall",
+      "path": "models/Textures/metal_wall.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4773,
+      "sha256": "2700c58f6063520dd447ea6addc9477898bf4e0924b2ab6eb63b4340f36526c5",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "roof",
+      "path": "models/Textures/roof.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4836,
+      "sha256": "50a09bac9a57a1732af6b6e4de0192efaba3627a997e0b1dc5fc1c1c6369acd6",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "roof-plates",
+      "path": "models/Textures/roof_plates.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4887,
+      "sha256": "a4cd8f77250ba871728567a1f9af2f234d9bfa07456bc48a2c991847555f6faf",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "wall",
+      "path": "models/Textures/wall.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4518,
+      "sha256": "18dc996f37c4ac4510d09e6cb505c1decbd249d15108d0bfe6efdbd489425690",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "wall-garage",
+      "path": "models/Textures/wall_garage.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4556,
+      "sha256": "ffb88c17f3497e8d3991cef4ac081743fafe91236cfd96d84ca0ccc2980dce56",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "wall-lines",
+      "path": "models/Textures/wall_lines.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4725,
+      "sha256": "322d198d1ff4ce006c7029eee416ba96a981ba080756f829110ac8c34faa00f2",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "windows",
+      "path": "models/Textures/windows.png",
+      "kind": "model-texture",
+      "semanticCategory": "facade-material",
+      "mediaType": "image/png",
+      "bytes": 4464,
+      "sha256": "9a99b16d1caa9b08dfd72eb74ac624b546df89ed6fcfefabe2e4a0933f632a42",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 64,
+        "height": 64,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    }
+  ]
+}

@@ -13,6 +13,7 @@
     "start": "npm run build && npm run serve",
     "serve": "node dist/src/server/server.mjs",
     "dev": "node scripts/dev.js",
+    "dev:hot": "node scripts/dev.js --hot",
     "world:build": "npm run validate:licenses && node scripts/build-world.js",
     "world:build:development": "npm run validate:licenses && node scripts/build-development-worlds.js",
     "world:stage:curator-preview": "npm run validate:licenses && node scripts/stage-curator-preview.js",

@@ -89,7 +89,7 @@ for (const target of FLEET_TARGETS) {
             : "{}",
       }),
     );
-    await page.goto("./");
+    await page.goto("./?world=downtown");
     await expect(page.locator("#world")).toHaveAttribute(
       "data-world-state",
       "ready",

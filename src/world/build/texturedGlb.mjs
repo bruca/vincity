@@ -7,16 +7,24 @@ import {
 } from "../../engine/contracts.mjs";
 import { localizeWgs84 } from "./projection.mjs";
 import { partitionMeshBucketsToWorldTiles } from "./renderTiles.mjs";
+import {
+  createCityBuilderVisualProfile,
+  resolveCityBuilderRecipe,
+  stableStyleHash,
+} from "./cityBuilderBuildingStyle.mjs";
 
 const MAX_VERTICES = 250_000;
 const MAX_PROCEDURAL_TREES = 48;
 const MAX_STREETLIGHTS = 64;
 const TEXTURE_SIZE = 32;
-const ART_RECIPE = Object.freeze({
-  id: "vincity-coastal-streetscape",
+const DEFAULT_WORLD_BUILD_RECIPE = Object.freeze({
+  id: "textured-city-massing",
   version: "2.0.0",
-  generator: "deterministic-procedural",
+  seed: "vincity-default-world-art",
 });
+const ART_RECIPE = resolveCityBuilderRecipe(
+  DEFAULT_WORLD_BUILD_RECIPE,
+).artRecipe;
 
 export const DEVELOPMENT_BUILDING_VISUAL_RECIPE = deepFreeze({
   id: "vincity-generic-building-visual-augmentation",
@@ -140,6 +148,13 @@ const MATERIALS = Object.freeze({
     dark: [56, 111, 69],
     roughness: 1,
   },
+  sand: {
+    style: "ground",
+    base: [224, 198, 143],
+    accent: [239, 219, 171],
+    dark: [195, 165, 112],
+    roughness: 1,
+  },
   water: {
     style: "water",
     base: [39, 132, 171],
@@ -213,6 +228,182 @@ const MATERIALS = Object.freeze({
     dark: [81, 71, 127],
     roughness: 0.76,
   },
+  dioramaGround: {
+    style: "flat",
+    base: [232, 238, 244],
+    accent: [232, 238, 244],
+    dark: [232, 238, 244],
+    roughness: 0.98,
+  },
+  dioramaAsphalt: {
+    style: "flat",
+    base: [56, 56, 61],
+    accent: [56, 56, 61],
+    dark: [56, 56, 61],
+    roughness: 0.92,
+  },
+  dioramaSidewalk: {
+    style: "flat",
+    base: [160, 168, 201],
+    accent: [160, 168, 201],
+    dark: [160, 168, 201],
+    roughness: 0.9,
+  },
+  dioramaRoadMarking: {
+    style: "flat",
+    base: [255, 255, 255],
+    accent: [255, 255, 255],
+    dark: [255, 255, 255],
+    roughness: 0.7,
+  },
+  dioramaFacadeOrange: {
+    style: "flat",
+    base: [255, 126, 68],
+    accent: [255, 126, 68],
+    dark: [255, 126, 68],
+    roughness: 0.84,
+  },
+  dioramaFacadeCoral: {
+    style: "flat",
+    base: [207, 83, 79],
+    accent: [207, 83, 79],
+    dark: [207, 83, 79],
+    roughness: 0.84,
+  },
+  dioramaFacadeBlue: {
+    style: "flat",
+    base: [103, 148, 217],
+    accent: [103, 148, 217],
+    dark: [103, 148, 217],
+    roughness: 0.84,
+  },
+  dioramaFacadeGreen: {
+    style: "flat",
+    base: [97, 203, 139],
+    accent: [97, 203, 139],
+    dark: [97, 203, 139],
+    roughness: 0.84,
+  },
+  dioramaFacadePurple: {
+    style: "flat",
+    base: [168, 120, 232],
+    accent: [168, 120, 232],
+    dark: [168, 120, 232],
+    roughness: 0.84,
+  },
+  dioramaTrim: {
+    style: "flat",
+    base: [253, 228, 199],
+    accent: [253, 228, 199],
+    dark: [253, 228, 199],
+    roughness: 0.82,
+  },
+  dioramaRoof: {
+    style: "flat",
+    base: [208, 232, 255],
+    accent: [208, 232, 255],
+    dark: [208, 232, 255],
+    roughness: 0.88,
+  },
+  dioramaWindow: {
+    style: "flat",
+    base: [79, 82, 96],
+    accent: [79, 82, 96],
+    dark: [79, 82, 96],
+    roughness: 0.58,
+  },
+  dioramaStorefront: {
+    style: "flat",
+    base: [56, 56, 61],
+    accent: [56, 56, 61],
+    dark: [56, 56, 61],
+    roughness: 0.58,
+  },
+  dioramaGreen: {
+    style: "flat",
+    base: [97, 203, 139],
+    accent: [97, 203, 139],
+    dark: [97, 203, 139],
+    roughness: 0.98,
+  },
+  dioramaSand: {
+    style: "flat",
+    base: [244, 207, 133],
+    accent: [244, 207, 133],
+    dark: [244, 207, 133],
+    roughness: 0.98,
+  },
+  dioramaWater: {
+    style: "flat",
+    base: [103, 148, 217],
+    accent: [103, 148, 217],
+    dark: [103, 148, 217],
+    roughness: 0.32,
+  },
+  dioramaTreeTrunk: {
+    style: "flat",
+    base: [176, 96, 65],
+    accent: [176, 96, 65],
+    dark: [176, 96, 65],
+    roughness: 0.96,
+  },
+  dioramaTreeFoliage: {
+    style: "flat",
+    base: [97, 203, 139],
+    accent: [97, 203, 139],
+    dark: [97, 203, 139],
+    roughness: 0.96,
+  },
+  dioramaTreeFoliageLight: {
+    style: "flat",
+    base: [134, 219, 168],
+    accent: [134, 219, 168],
+    dark: [134, 219, 168],
+    roughness: 0.96,
+  },
+  dioramaStreetMetal: {
+    style: "flat",
+    base: [253, 228, 199],
+    accent: [253, 228, 199],
+    dark: [253, 228, 199],
+    roughness: 0.62,
+  },
+  dioramaStreetLight: {
+    style: "flat",
+    base: [255, 192, 68],
+    accent: [255, 192, 68],
+    dark: [255, 192, 68],
+    roughness: 0.35,
+    emissive: [0.28, 0.2, 0.08],
+  },
+  dioramaPlaceCafe: {
+    style: "flat",
+    base: [255, 126, 68],
+    accent: [255, 126, 68],
+    dark: [255, 126, 68],
+    roughness: 0.76,
+  },
+  dioramaPlaceStay: {
+    style: "flat",
+    base: [103, 148, 217],
+    accent: [103, 148, 217],
+    dark: [103, 148, 217],
+    roughness: 0.76,
+  },
+  dioramaPlaceRetail: {
+    style: "flat",
+    base: [255, 192, 68],
+    accent: [255, 192, 68],
+    dark: [255, 192, 68],
+    roughness: 0.76,
+  },
+  dioramaPlaceGeneral: {
+    style: "flat",
+    base: [168, 120, 232],
+    accent: [168, 120, 232],
+    dark: [168, 120, 232],
+    roughness: 0.76,
+  },
 });
 
 const FACADE_MATERIALS = Object.freeze([
@@ -227,6 +418,70 @@ const ROOF_MATERIALS = Object.freeze([
   "roofConcrete",
   "roofTeal",
 ]);
+const CITY_BUILDER_PALETTES = Object.freeze({
+  sandstone: Object.freeze({
+    facade: "facadeCream",
+    accent: "facadeOchre",
+    roof: "roofConcrete",
+  }),
+  sunset: Object.freeze({
+    facade: "facadeCoral",
+    accent: "facadeCream",
+    roof: "roofTerracotta",
+  }),
+  "sea-glass": Object.freeze({
+    facade: "facadeSea",
+    accent: "facadeCream",
+    roof: "roofTeal",
+  }),
+  ochre: Object.freeze({
+    facade: "facadeOchre",
+    accent: "facadeCream",
+    roof: "roofTerracotta",
+  }),
+  "blue-stone": Object.freeze({
+    facade: "facadeBlue",
+    accent: "facadeCream",
+    roof: "roofConcrete",
+  }),
+});
+const DIORAMA_PALETTES = Object.freeze({
+  sandstone: Object.freeze({
+    facade: "dioramaFacadeOrange",
+    accent: "dioramaTrim",
+    roof: "dioramaRoof",
+    window: "dioramaWindow",
+    storefront: "dioramaStorefront",
+  }),
+  sunset: Object.freeze({
+    facade: "dioramaFacadeCoral",
+    accent: "dioramaTrim",
+    roof: "dioramaRoof",
+    window: "dioramaWindow",
+    storefront: "dioramaStorefront",
+  }),
+  "sea-glass": Object.freeze({
+    facade: "dioramaFacadeGreen",
+    accent: "dioramaTrim",
+    roof: "dioramaRoof",
+    window: "dioramaWindow",
+    storefront: "dioramaStorefront",
+  }),
+  ochre: Object.freeze({
+    facade: "dioramaFacadeOrange",
+    accent: "dioramaTrim",
+    roof: "dioramaRoof",
+    window: "dioramaWindow",
+    storefront: "dioramaStorefront",
+  }),
+  "blue-stone": Object.freeze({
+    facade: "dioramaFacadeBlue",
+    accent: "dioramaTrim",
+    roof: "dioramaRoof",
+    window: "dioramaWindow",
+    storefront: "dioramaStorefront",
+  }),
+});
 const NON_MOTORIZED_ROADS = new Set([
   "cycleway",
   "footway",
@@ -234,6 +489,16 @@ const NON_MOTORIZED_ROADS = new Set([
   "pedestrian",
   "steps",
 ]);
+const ROAD_ASPHALT_ELEVATION_M = 0.08;
+const ROAD_SIDEWALK_ELEVATION_M = 0.13;
+const ROAD_MARKING_ELEVATION_M = 0.155;
+const DIORAMA_ROAD_SIDEWALK_JOIN_ELEVATION_M = 0.165;
+const DIORAMA_ROAD_BEND_ELEVATION_M = 0.18;
+const DIORAMA_ROAD_JUNCTION_ELEVATION_M = 0.18;
+
+function isDioramaRecipe(recipe) {
+  return recipe.presentationProfile === "flat-diorama";
+}
 
 function meshBucket() {
   return { positions: [], normals: [], uvs: [], indices: [] };
@@ -451,48 +716,368 @@ function addOrientedBox(
   }
 }
 
-function addBuilding(buckets, feature, origin, details) {
-  const points = polygonPoints(feature, origin);
-  if (points.length < 3) return;
-  const heightM = feature.properties.heightM;
-  const identity = stableHash(feature.id);
-  const facade = FACADE_MATERIALS[identity % FACADE_MATERIALS.length];
-  const roof = ROOF_MATERIALS[(identity >>> 3) % ROOF_MATERIALS.length];
-  const storefrontTop = Math.min(heightM, 3.25);
+function addFacadePanel(
+  bucket,
+  { x, z },
+  frame,
+  length,
+  bottom,
+  height,
+  offsetM = 0.012,
+) {
+  const halfLengthX = (frame.along.x * length) / 2;
+  const halfLengthZ = (frame.along.z * length) / 2;
+  const offsetX = frame.outward.x * offsetM;
+  const offsetZ = frame.outward.z * offsetM;
+  const start = [x - halfLengthX + offsetX, bottom, z - halfLengthZ + offsetZ];
+  const end = [x + halfLengthX + offsetX, bottom, z + halfLengthZ + offsetZ];
+  addQuad(
+    bucket,
+    [
+      start,
+      end,
+      [end[0], bottom + height, end[2]],
+      [start[0], bottom + height, start[2]],
+    ],
+    [frame.outward.x, 0, frame.outward.z],
+  );
+}
 
-  addHorizontalPolygon(buckets[roof], points, heightM, 5.5);
+function incrementCounter(counters, key) {
+  counters[key] = (counters[key] || 0) + 1;
+}
+
+function polygonCenter(points) {
+  return points.reduce(
+    (center, point) => ({
+      x: center.x + point.x / points.length,
+      z: center.z + point.z / points.length,
+    }),
+    { x: 0, z: 0 },
+  );
+}
+
+function polygonIsConvex(points) {
+  let winding = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const prior = points[(index + points.length - 1) % points.length];
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const cross =
+      (current.x - prior.x) * (next.z - current.z) -
+      (current.z - prior.z) * (next.x - current.x);
+    if (Math.abs(cross) < 1e-8) continue;
+    const direction = Math.sign(cross);
+    if (winding !== 0 && direction !== winding) return false;
+    winding = direction;
+  }
+  return winding !== 0;
+}
+
+function insetPolygon(points, amount) {
+  if (!polygonIsConvex(points)) return null;
+  const center = polygonCenter(points);
+  if (!pointInPolygon(center, points)) return null;
+  const inset = points.map((point) => {
+    const distance = Math.hypot(point.x - center.x, point.z - center.z);
+    const ratio = distance > amount ? (distance - amount) / distance : 0.55;
+    return {
+      x: center.x + (point.x - center.x) * ratio,
+      y: 0,
+      z: center.z + (point.z - center.z) * ratio,
+    };
+  });
+  return inset.every((point) => pointInPolygon(point, points)) ? inset : null;
+}
+
+function fallbackVisualProfile(feature, points, recipe) {
+  const xs = points.map(({ x }) => x);
+  const zs = points.map(({ z }) => z);
+  const heightM = feature.properties.heightM;
+  return createCityBuilderVisualProfile({
+    feature,
+    mockProfile: {
+      massing: {
+        footprintAreaM2: polygonArea(points),
+        eastWestSpanM: Math.max(...xs) - Math.min(...xs),
+        northSouthSpanM: Math.max(...zs) - Math.min(...zs),
+        heightM,
+      },
+    },
+    recipe,
+  });
+}
+
+function addCanopyBuilding(buckets, points, heightM, palette, details) {
+  const slabDepthM = Math.min(0.4, Math.max(0.22, heightM * 0.08));
+  const slabBottomM = Math.max(0.2, heightM - slabDepthM);
+  addHorizontalPolygon(buckets[palette.roof], points, heightM, 5.5);
   for (let index = 0; index < points.length; index += 1) {
     const current = points[index];
     const next = points[(index + 1) % points.length];
     const frame = outwardFrame(current, next, points);
     if (!frame) continue;
     addWallBand(
-      buckets.storefront,
+      buckets[palette.roof],
       current,
       next,
-      0.12,
-      storefrontTop,
+      slabBottomM,
+      heightM,
       frame.outward,
       frame.length,
     );
-    if (heightM > storefrontTop + 0.1) {
+  }
+  const columnCount = Math.min(8, points.length);
+  for (let index = 0; index < columnCount; index += 1) {
+    const pointIndex = Math.floor((index * points.length) / columnCount);
+    const point = points[pointIndex];
+    const next = points[(pointIndex + 1) % points.length];
+    const frame = outwardFrame(point, next, points);
+    if (!frame) continue;
+    const column = {
+      x: (point.x + next.x) / 2 - frame.outward.x * 0.32,
+      z: (point.z + next.z) / 2 - frame.outward.z * 0.32,
+    };
+    if (!pointInPolygon(column, points)) continue;
+    addCylinder(
+      buckets[palette.accent],
+      column,
+      0.18,
+      0.12,
+      Math.max(0.3, slabBottomM - 0.12),
+      6,
+    );
+    details.canopyColumnCount += 1;
+  }
+}
+
+function addDioramaWindows(
+  buckets,
+  points,
+  wallTopM,
+  profile,
+  palette,
+  details,
+) {
+  const maximumRows = profile.facade.maximumWindowRows || 0;
+  const maximumColumns = profile.facade.maximumWindowColumns || 0;
+  if (
+    !profile.facade.modeledWindows ||
+    !palette.window ||
+    maximumRows === 0 ||
+    maximumColumns === 0
+  ) {
+    return;
+  }
+  const windowBaseM = profile.facade.storefront
+    ? Math.min(wallTopM, 3.48)
+    : 0.35;
+  const availableHeightM = wallTopM - windowBaseM - 0.35;
+  if (availableHeightM < 0.65) return;
+  const rowCount = Math.min(
+    maximumRows,
+    Math.max(1, Math.floor(availableHeightM / 2.1)),
+  );
+  const rowSlotHeightM = availableHeightM / rowCount;
+  const windowHeightM = Math.min(1.35, rowSlotHeightM * 0.62);
+
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const frame = outwardFrame(current, next, points);
+    if (!frame || frame.length < 1.1) continue;
+    const availableLengthM = frame.length - 0.5;
+    const columnCount = Math.min(
+      maximumColumns,
+      Math.max(1, Math.floor(availableLengthM / 2.2)),
+    );
+    const columnSlotWidthM = availableLengthM / columnCount;
+    const windowWidthM = Math.min(1.35, columnSlotWidthM * 0.58);
+    for (let row = 0; row < rowCount; row += 1) {
+      const bottomM =
+        windowBaseM + rowSlotHeightM * (row + 0.5) - windowHeightM / 2;
+      for (let column = 0; column < columnCount; column += 1) {
+        const center = pointAlong(
+          current,
+          frame,
+          0.25 + columnSlotWidthM * (column + 0.5),
+        );
+        addFacadePanel(
+          buckets[palette.window],
+          center,
+          frame,
+          windowWidthM,
+          bottomM,
+          windowHeightM,
+        );
+        details.facadeWindowCount += 1;
+      }
+    }
+  }
+}
+
+function addFacadeDetails(
+  buckets,
+  points,
+  wallTopM,
+  profile,
+  palette,
+  details,
+) {
+  if (wallTopM < 1) return;
+  addDioramaWindows(buckets, points, wallTopM, profile, palette, details);
+  const floorCount = Math.max(1, Math.floor(wallTopM / 3.2));
+  const floorBands = Math.min(
+    profile.facade.maximumFloorBands,
+    Math.max(0, floorCount - 1),
+  );
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const frame = outwardFrame(current, next, points);
+    if (!frame || frame.length < 0.8) continue;
+    const insetLength = Math.max(0.4, frame.length - 0.24);
+    const bandElevations = new Set();
+    for (let band = 1; band <= floorBands; band += 1) {
+      const representedFloor = Math.max(
+        1,
+        Math.round((band * floorCount) / (floorBands + 1)),
+      );
+      const elevationM = Math.min(wallTopM - 0.14, representedFloor * 3.2);
+      if (elevationM <= 0.2 || bandElevations.has(elevationM)) continue;
+      bandElevations.add(elevationM);
+      const center = pointAlong(current, frame, frame.length / 2);
+      addFacadePanel(
+        buckets[palette.accent],
+        center,
+        frame,
+        insetLength,
+        elevationM,
+        0.08,
+      );
+      details.facadeFloorBandCount += 1;
+    }
+
+    const bayCount = Math.min(
+      profile.facade.maximumBays,
+      Math.max(0, Math.floor(frame.length / profile.facade.bayWidthM) - 1),
+    );
+    for (let bay = 1; bay <= bayCount; bay += 1) {
+      const center = pointAlong(
+        current,
+        frame,
+        (frame.length * bay) / (bayCount + 1),
+      );
+      addFacadePanel(
+        buckets[palette.accent],
+        center,
+        frame,
+        0.08,
+        0.2,
+        Math.max(0.2, wallTopM - 0.4),
+      );
+      details.facadeBayCount += 1;
+    }
+
+    if (profile.facade.storefront && wallTopM > 2.7 && frame.length >= 1.2) {
+      const awningDepthM = Math.min(0.36, frame.length / 12);
+      addOrientedBox(
+        buckets[palette.roof],
+        {
+          x: (current.x + next.x) / 2 - frame.outward.x * (awningDepthM / 2),
+          z: (current.z + next.z) / 2 - frame.outward.z * (awningDepthM / 2),
+        },
+        frame.along,
+        frame.outward,
+        Math.max(0.6, frame.length - 0.3),
+        awningDepthM,
+        Math.min(2.82, wallTopM - 0.18),
+        0.1,
+      );
+      details.awningSegmentCount += 1;
+    }
+  }
+}
+
+function addBuilding(
+  buckets,
+  feature,
+  origin,
+  details,
+  recipe,
+  visualProfiles,
+) {
+  const points = polygonPoints(feature, origin);
+  if (points.length < 3) return;
+  const heightM = feature.properties.heightM;
+  const profile =
+    visualProfiles?.get(feature.id) ||
+    fallbackVisualProfile(feature, points, recipe);
+  const identity = stableStyleHash(`${recipe.seed}:${feature.id}:render`);
+  const palettes = isDioramaRecipe(recipe)
+    ? DIORAMA_PALETTES
+    : CITY_BUILDER_PALETTES;
+  const palette =
+    palettes[profile.paletteId] ||
+    Object.freeze({
+      facade: FACADE_MATERIALS[identity % FACADE_MATERIALS.length],
+      accent: "facadeCream",
+      roof: ROOF_MATERIALS[(identity >>> 3) % ROOF_MATERIALS.length],
+    });
+
+  incrementCounter(details.buildingArchetypes, profile.formArchetype);
+  incrementCounter(details.buildingUses, profile.useArchetype);
+  if (profile.formArchetype === "canopy") {
+    addCanopyBuilding(buckets, points, heightM, palette, details);
+    details.buildingCount += 1;
+    return;
+  }
+
+  const steppedTop =
+    profile.roof.style === "stepped-flat" && heightM >= 3.2
+      ? insetPolygon(points, Math.min(1.2, Math.max(0.45, heightM * 0.06)))
+      : null;
+  const parapetHeightM = steppedTop
+    ? Math.min(1.1, Math.max(0.55, heightM * 0.08))
+    : heightM >= 5
+      ? 0.38
+      : 0;
+  const wallTopM = Math.max(0.5, heightM - parapetHeightM);
+  const storefrontTop = profile.facade.storefront
+    ? Math.min(wallTopM, 3.25)
+    : 0.12;
+
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const frame = outwardFrame(current, next, points);
+    if (!frame) continue;
+    if (profile.facade.storefront) {
       addWallBand(
-        buckets[facade],
+        buckets[palette.storefront || "storefront"],
         current,
         next,
+        0.12,
         storefrontTop,
-        heightM,
         frame.outward,
         frame.length,
       );
     }
-
-    // A low parapet sits inward of the source footprint and adds readable
-    // rooftop silhouette without changing the canonical building envelope.
-    if (heightM >= 5 && frame.length >= 1.2) {
+    if (wallTopM > storefrontTop + 0.05) {
+      addWallBand(
+        buckets[palette.facade],
+        current,
+        next,
+        storefrontTop,
+        wallTopM,
+        frame.outward,
+        frame.length,
+      );
+    }
+    if (!steppedTop && parapetHeightM > 0 && frame.length >= 1.2) {
       const width = Math.min(0.32, frame.length / 5);
       addOrientedBox(
-        buckets[roof],
+        buckets[palette.roof],
         {
           x: (current.x + next.x) / 2 - frame.outward.x * (width / 2),
           z: (current.z + next.z) / 2 - frame.outward.z * (width / 2),
@@ -501,12 +1086,33 @@ function addBuilding(buckets, feature, origin, details) {
         frame.outward,
         frame.length,
         width,
-        heightM,
-        0.55,
+        wallTopM,
+        parapetHeightM,
       );
       details.parapetSegmentCount += 1;
     }
   }
+  addHorizontalPolygon(buckets[palette.roof], points, wallTopM, 5.5);
+  if (steppedTop) {
+    for (let index = 0; index < steppedTop.length; index += 1) {
+      const current = steppedTop[index];
+      const next = steppedTop[(index + 1) % steppedTop.length];
+      const frame = outwardFrame(current, next, steppedTop);
+      if (!frame) continue;
+      addWallBand(
+        buckets[palette.accent],
+        current,
+        next,
+        wallTopM,
+        heightM,
+        frame.outward,
+        frame.length,
+      );
+    }
+    addHorizontalPolygon(buckets[palette.roof], steppedTop, heightM, 5.5);
+    details.roofTierCount += 1;
+  }
+  addFacadeDetails(buckets, points, wallTopM, profile, palette, details);
   details.buildingCount += 1;
 }
 
@@ -566,6 +1172,211 @@ function addRoadsideBand(
       [1, 0],
     ],
   );
+}
+
+function roadSidewalkWidthM(widthM) {
+  return widthM >= 8 ? 1.8 : 1.35;
+}
+
+function roadCoordinateKey(coordinate) {
+  return `${coordinate[0]},${coordinate[1]}`;
+}
+
+function roadJoinPointKey({ x, z }) {
+  return `${Math.round(x * 1_000_000)},${Math.round(z * 1_000_000)}`;
+}
+
+function roadJoinCrossProduct(origin, left, right) {
+  return (
+    (left.x - origin.x) * (right.z - origin.z) -
+    (left.z - origin.z) * (right.x - origin.x)
+  );
+}
+
+function convexRoadJoinPolygon(points) {
+  const uniquePoints = [];
+  const seen = new Set();
+  for (const point of [...points].sort(
+    (left, right) => left.x - right.x || left.z - right.z,
+  )) {
+    const key = roadJoinPointKey(point);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniquePoints.push(point);
+  }
+  if (uniquePoints.length < 3) return [];
+
+  const lower = [];
+  for (const point of uniquePoints) {
+    while (
+      lower.length >= 2 &&
+      roadJoinCrossProduct(lower.at(-2), lower.at(-1), point) <= 0
+    ) {
+      lower.pop();
+    }
+    lower.push(point);
+  }
+  const upper = [];
+  for (const point of [...uniquePoints].reverse()) {
+    while (
+      upper.length >= 2 &&
+      roadJoinCrossProduct(upper.at(-2), upper.at(-1), point) <= 0
+    ) {
+      upper.pop();
+    }
+    upper.push(point);
+  }
+  const polygon = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+  return polygon.length >= 3 && polygonArea(polygon) > 0.000_001 ? polygon : [];
+}
+
+function roadJunctionEnvelope(center, incidents, crossSectionPoints) {
+  const dominant = [...incidents].sort(
+    (left, right) =>
+      right.joinOffsetM - left.joinOffsetM ||
+      left.segmentId.localeCompare(right.segmentId),
+  )[0];
+  const projections = crossSectionPoints.map((point) => {
+    const deltaX = point.x - center.x;
+    const deltaZ = point.z - center.z;
+    return {
+      along: deltaX * dominant.along.x + deltaZ * dominant.along.z,
+      across: deltaX * dominant.across.x + deltaZ * dominant.across.z,
+    };
+  });
+  const minimumAlong = Math.min(...projections.map(({ along }) => along));
+  const maximumAlong = Math.max(...projections.map(({ along }) => along));
+  const minimumAcross = Math.min(...projections.map(({ across }) => across));
+  const maximumAcross = Math.max(...projections.map(({ across }) => across));
+
+  return convexRoadJoinPolygon(
+    [
+      [minimumAlong, minimumAcross],
+      [maximumAlong, minimumAcross],
+      [maximumAlong, maximumAcross],
+      [minimumAlong, maximumAcross],
+    ].map(([along, across]) => ({
+      x: center.x + dominant.along.x * along + dominant.across.x * across,
+      z: center.z + dominant.along.z * along + dominant.across.z * across,
+    })),
+  );
+}
+
+/**
+ * Add presentation-only asphalt joins at exact source vertices. Two-segment
+ * bends use the compact convex bevel between their source-width cross-sections.
+ * True junctions use a four-corner envelope aligned to the widest incident
+ * source segment and cover its raised sidewalk ends. Nearby but distinct
+ * coordinates are deliberately never snapped together.
+ */
+function addDioramaRoadAsphaltJoins(buckets, world, origin, details) {
+  const vertices = new Map();
+  const roads = world.features
+    .filter(({ kind }) => kind === "road")
+    .sort((left, right) => left.id.localeCompare(right.id));
+
+  for (const feature of roads) {
+    const coordinates = feature.geometry.coordinates;
+    const widthM = feature.properties.widthM;
+    const halfWidthM = widthM / 2;
+    const supportsSidewalk =
+      !NON_MOTORIZED_ROADS.has(feature.properties.highway) && widthM >= 3.5;
+    const sidewalkWidthM = supportsSidewalk ? roadSidewalkWidthM(widthM) : 0;
+    const points = coordinates.map((coordinate) =>
+      localizeWgs84(coordinate, origin),
+    );
+
+    for (let index = 0; index < points.length - 1; index += 1) {
+      const frame = segmentFrame(points[index], points[index + 1]);
+      if (!frame) continue;
+      const segmentId = `${feature.id}:${index}`;
+      for (const endpointIndex of [index, index + 1]) {
+        const key = roadCoordinateKey(coordinates[endpointIndex]);
+        const vertex = vertices.get(key) || {
+          center: points[endpointIndex],
+          incidents: new Map(),
+        };
+        vertex.incidents.set(segmentId, {
+          segmentId,
+          along: frame.along,
+          across: frame.across,
+          halfWidthM,
+          sidewalkWidthM,
+        });
+        vertices.set(key, vertex);
+      }
+    }
+  }
+
+  for (const [, vertex] of [...vertices.entries()].sort(([left], [right]) =>
+    left.localeCompare(right),
+  )) {
+    const incidents = [...vertex.incidents.values()];
+    if (incidents.length < 2) continue;
+    const coversSidewalkEnds = incidents.length >= 3;
+    const joinIncidents = incidents.map((incident) => ({
+      ...incident,
+      joinOffsetM: coversSidewalkEnds
+        ? incident.halfWidthM + incident.sidewalkWidthM
+        : incident.halfWidthM,
+    }));
+    const crossSectionPoints = joinIncidents.flatMap(
+      ({ across, joinOffsetM }) => [
+        {
+          x: vertex.center.x + across.x * joinOffsetM,
+          z: vertex.center.z + across.z * joinOffsetM,
+        },
+        {
+          x: vertex.center.x - across.x * joinOffsetM,
+          z: vertex.center.z - across.z * joinOffsetM,
+        },
+      ],
+    );
+    if (
+      !coversSidewalkEnds &&
+      incidents.every(({ sidewalkWidthM }) => sidewalkWidthM > 0)
+    ) {
+      const sidewalkCrossSectionPoints = incidents.flatMap(
+        ({ across, halfWidthM, sidewalkWidthM }) => {
+          const outerOffsetM = halfWidthM + sidewalkWidthM;
+          return [
+            {
+              x: vertex.center.x + across.x * outerOffsetM,
+              z: vertex.center.z + across.z * outerOffsetM,
+            },
+            {
+              x: vertex.center.x - across.x * outerOffsetM,
+              z: vertex.center.z - across.z * outerOffsetM,
+            },
+          ];
+        },
+      );
+      const sidewalkPoints = convexRoadJoinPolygon(sidewalkCrossSectionPoints);
+      if (sidewalkPoints.length >= 3) {
+        addHorizontalPolygon(
+          buckets.dioramaSidewalk,
+          sidewalkPoints,
+          DIORAMA_ROAD_SIDEWALK_JOIN_ELEVATION_M,
+          4,
+        );
+        details.roadSidewalkJoinCount += 1;
+      }
+    }
+    const elevationM = coversSidewalkEnds
+      ? DIORAMA_ROAD_JUNCTION_ELEVATION_M
+      : DIORAMA_ROAD_BEND_ELEVATION_M;
+    const points = coversSidewalkEnds
+      ? roadJunctionEnvelope(vertex.center, joinIncidents, crossSectionPoints)
+      : convexRoadJoinPolygon(crossSectionPoints);
+    if (points.length < 3) continue;
+    addHorizontalPolygon(buckets.dioramaAsphalt, points, elevationM, 4);
+    details.roadAsphaltJoinCount += 1;
+    details.roadAsphaltJoinCornerCount += points.length;
+    details.roadAsphaltJoinMaximumCornerCount = Math.max(
+      details.roadAsphaltJoinMaximumCornerCount,
+      points.length,
+    );
+  }
 }
 
 function pointAlong(start, frame, distance, sideOffset = 0) {
@@ -654,6 +1465,44 @@ function addCylinder(bucket, center, radius, bottom, height, sides = 8) {
   }
 }
 
+function addCone(bucket, center, radius, bottom, height, sides = 7) {
+  const apex = [center.x, bottom + height, center.z];
+  const slope = radius / height;
+  const normalLength = Math.hypot(1, slope);
+  for (let side = 0; side < sides; side += 1) {
+    const angle = (side / sides) * Math.PI * 2;
+    const nextAngle = ((side + 1) / sides) * Math.PI * 2;
+    const midpointAngle = angle + Math.PI / sides;
+    const normal = [
+      Math.cos(midpointAngle) / normalLength,
+      slope / normalLength,
+      Math.sin(midpointAngle) / normalLength,
+    ];
+    addTriangle(
+      bucket,
+      [
+        [
+          center.x + Math.cos(angle) * radius,
+          bottom,
+          center.z + Math.sin(angle) * radius,
+        ],
+        [
+          center.x + Math.cos(nextAngle) * radius,
+          bottom,
+          center.z + Math.sin(nextAngle) * radius,
+        ],
+        apex,
+      ],
+      [normal, normal, normal],
+      [
+        [side / sides, 0],
+        [(side + 1) / sides, 0],
+        [(side + 0.5) / sides, 1],
+      ],
+    );
+  }
+}
+
 function addEllipsoid(
   bucket,
   center,
@@ -698,8 +1547,8 @@ function addEllipsoid(
   }
 }
 
-function addStreetlight(buckets, center, frame, facesRoad, details) {
-  addCylinder(buckets.streetMetal, center, 0.07, 0.15, 4.6, 6);
+function addStreetlight(buckets, center, frame, facesRoad, details, materials) {
+  addCylinder(buckets[materials.metal], center, 0.07, 0.15, 4.6, 6);
   const towardRoad = {
     x: frame.across.x * facesRoad,
     z: frame.across.z * facesRoad,
@@ -709,7 +1558,7 @@ function addStreetlight(buckets, center, frame, facesRoad, details) {
     z: center.z + towardRoad.z * 0.34,
   };
   addOrientedBox(
-    buckets.streetMetal,
+    buckets[materials.metal],
     armCenter,
     towardRoad,
     frame.along,
@@ -719,7 +1568,7 @@ function addStreetlight(buckets, center, frame, facesRoad, details) {
     0.08,
   );
   addOrientedBox(
-    buckets.streetLight,
+    buckets[materials.light],
     {
       x: center.x + towardRoad.x * 0.7,
       z: center.z + towardRoad.z * 0.7,
@@ -734,7 +1583,7 @@ function addStreetlight(buckets, center, frame, facesRoad, details) {
   details.streetlightCount += 1;
 }
 
-function addRoad(buckets, feature, origin, details) {
+function addRoad(buckets, feature, origin, details, recipe) {
   const points = feature.geometry.coordinates.map((coordinate) =>
     localizeWgs84(coordinate, origin),
   );
@@ -749,25 +1598,46 @@ function addRoad(buckets, feature, origin, details) {
     "trunk",
   ].includes(roadClass);
   const identity = stableHash(feature.id);
+  const materials = isDioramaRecipe(recipe)
+    ? {
+        asphalt: "dioramaAsphalt",
+        sidewalk: "dioramaSidewalk",
+        roadMarking: "dioramaRoadMarking",
+        metal: "dioramaStreetMetal",
+        light: "dioramaStreetLight",
+      }
+    : {
+        asphalt: "asphalt",
+        sidewalk: "sidewalk",
+        roadMarking: "roadMarking",
+        metal: "streetMetal",
+        light: "streetLight",
+      };
 
   for (let index = 0; index < points.length - 1; index += 1) {
     const start = points[index];
     const end = points[index + 1];
-    const frame = addRoadQuad(buckets.asphalt, start, end, halfWidth, 0.08);
+    const frame = addRoadQuad(
+      buckets[materials.asphalt],
+      start,
+      end,
+      halfWidth,
+      ROAD_ASPHALT_ELEVATION_M,
+    );
     if (!frame) continue;
 
     if (supportsVehicles && widthM >= 3.5) {
-      const sidewalkWidth = widthM >= 8 ? 1.8 : 1.35;
+      const sidewalkWidth = roadSidewalkWidthM(widthM);
       for (const side of [-1, 1]) {
         addRoadsideBand(
-          buckets.sidewalk,
+          buckets[materials.sidewalk],
           start,
           end,
           frame,
           side,
           halfWidth + 0.08,
           halfWidth + sidewalkWidth,
-          0.13,
+          ROAD_SIDEWALK_ELEVATION_M,
         );
       }
       details.sidewalkSegmentCount += 2;
@@ -783,12 +1653,12 @@ function addRoad(buckets, feature, origin, details) {
         distance += spacing
       ) {
         addHorizontalMark(
-          buckets.roadMarking,
+          buckets[materials.roadMarking],
           pointAlong(start, frame, distance),
           frame,
           dashLength,
           0.14,
-          0.115,
+          ROAD_MARKING_ELEVATION_M,
         );
         details.roadMarkingCount += 1;
       }
@@ -811,15 +1681,40 @@ function addRoad(buckets, feature, origin, details) {
           distance,
           side * (halfWidth + 1.05),
         );
-        addStreetlight(buckets, center, frame, -side, details);
+        addStreetlight(buckets, center, frame, -side, details, materials);
       }
     }
   }
   details.roadCount += 1;
 }
 
-function addTreeAt(buckets, center, identity, details, procedural) {
+function addTreeAt(buckets, center, identity, details, procedural, recipe) {
   const scale = 0.86 + stableFraction(`${identity}:scale`) * 0.34;
+  if (isDioramaRecipe(recipe)) {
+    const trunkHeight = 2.2 * scale;
+    addCylinder(
+      buckets.dioramaTreeTrunk,
+      center,
+      0.17 * scale,
+      0.12,
+      trunkHeight,
+      6,
+    );
+    const firstFoliage =
+      stableHash(`${identity}:foliage`) % 2 === 0
+        ? buckets.dioramaTreeFoliage
+        : buckets.dioramaTreeFoliageLight;
+    const secondFoliage =
+      firstFoliage === buckets.dioramaTreeFoliage
+        ? buckets.dioramaTreeFoliageLight
+        : buckets.dioramaTreeFoliage;
+    addCone(firstFoliage, center, 1.7 * scale, 1.25 * scale, 3.45 * scale, 7);
+    addCone(secondFoliage, center, 1.3 * scale, 2.65 * scale, 3.15 * scale, 7);
+    details.conicalTreeCount += 1;
+    if (procedural) details.proceduralTreeCount += 1;
+    else details.sourcedTreeCount += 1;
+    return;
+  }
   const trunkHeight = 3.1 * scale;
   addCylinder(buckets.treeTrunk, center, 0.16 * scale, 0.12, trunkHeight, 7);
   const foliage =
@@ -933,6 +1828,7 @@ function addProceduralGreenery(
   exclusions,
   occupied,
   details,
+  recipe,
 ) {
   const polygon = polygonPoints(feature, origin);
   if (
@@ -999,27 +1895,32 @@ function addProceduralGreenery(
       `${feature.id}:procedural-tree:${attempt}`,
       details,
       true,
+      recipe,
     );
     placed += 1;
   }
 }
 
-function placeMaterial(category = "") {
+function placeMaterial(category = "", recipe) {
+  const prefix = isDioramaRecipe(recipe) ? "dioramaPlace" : "place";
   if (category.includes("cafe") || category.includes("restaurant")) {
-    return "placeCafe";
+    return `${prefix}Cafe`;
   }
   if (category.includes("hotel") || category.includes("guest_house")) {
-    return "placeStay";
+    return `${prefix}Stay`;
   }
-  if (category.startsWith("shop:")) return "placeRetail";
-  return "placeGeneral";
+  if (category.startsWith("shop:")) return `${prefix}Retail`;
+  return `${prefix}General`;
 }
 
-function addPlace(buckets, feature, origin, details) {
+function addPlace(buckets, feature, origin, details, recipe) {
   const center = localizeWgs84(feature.geometry.coordinates, origin);
-  const material = placeMaterial(feature.properties.category);
+  const material = placeMaterial(feature.properties.category, recipe);
+  const streetMetal = isDioramaRecipe(recipe)
+    ? "dioramaStreetMetal"
+    : "streetMetal";
   addCylinder(buckets[material], center, 0.48, 0.14, 0.18, 10);
-  addCylinder(buckets.streetMetal, center, 0.055, 0.3, 1.25, 6);
+  addCylinder(buckets[streetMetal], center, 0.055, 0.3, 1.25, 6);
   addEllipsoid(
     buckets[material],
     { x: center.x, y: 1.72, z: center.z },
@@ -1054,6 +1955,7 @@ function pixelNoise(x, y, seed) {
 }
 
 function materialPixel(material, x, y, seed) {
+  if (material.style === "flat") return [...material.base, 255];
   const noise = pixelNoise(x, y, seed) - 8;
   const localX = x % 16;
   const localY = y % 16;
@@ -1205,6 +2107,7 @@ function encodeGlb(
     materialDefinitions = MATERIALS,
     artRecipe = ART_RECIPE,
     textureRecipe = artRecipe,
+    textureSeed = null,
   } = {},
 ) {
   const binaryParts = [];
@@ -1259,7 +2162,10 @@ function encodeGlb(
   const materials = [];
   for (const name of materialNames) {
     const definition = materialDefinitions[name];
-    const image = proceduralTexture(definition, stableHash(name));
+    const image = proceduralTexture(
+      definition,
+      stableHash(textureSeed ? `${textureSeed}:${name}` : name),
+    );
     images.push({
       bufferView: appendBuffer(image),
       mimeType: "image/png",
@@ -1766,7 +2672,14 @@ function canonicalExclusions(world, origin) {
   };
 }
 
-function createTexturedWorldGeometry({ world, bounds, origin }) {
+function createTexturedWorldGeometry({
+  world,
+  bounds,
+  origin,
+  recipe = DEFAULT_WORLD_BUILD_RECIPE,
+  visualProfiles = new Map(),
+}) {
+  const resolvedRecipe = resolveCityBuilderRecipe(recipe);
   const buckets = Object.fromEntries(
     Object.keys(MATERIALS).map((name) => [name, meshBucket()]),
   );
@@ -1780,10 +2693,36 @@ function createTexturedWorldGeometry({ world, bounds, origin }) {
     sourcedTreeCount: 0,
     proceduralTreeCount: 0,
     placeBeaconCount: 0,
+    beachAreaCount: 0,
+    facadeFloorBandCount: 0,
+    facadeBayCount: 0,
+    awningSegmentCount: 0,
+    roofTierCount: 0,
+    canopyColumnCount: 0,
+    buildingArchetypes: {},
+    buildingUses: {},
+    ...(isDioramaRecipe(resolvedRecipe)
+      ? {
+          facadeWindowCount: 0,
+          conicalTreeCount: 0,
+          roadAsphaltJoinCount: 0,
+          roadAsphaltJoinCornerCount: 0,
+          roadAsphaltJoinMaximumCornerCount: 0,
+          roadSidewalkJoinCount: 0,
+        }
+      : {}),
   };
+  const surfaceMaterials = isDioramaRecipe(resolvedRecipe)
+    ? {
+        ground: "dioramaGround",
+        green: "dioramaGreen",
+        sand: "dioramaSand",
+        water: "dioramaWater",
+      }
+    : { ground: "ground", green: "green", sand: "sand", water: "water" };
   const [minLon, minLat, maxLon, maxLat] = bounds;
   addHorizontalPolygon(
-    buckets.ground,
+    buckets[surfaceMaterials.ground],
     [
       [minLon, minLat],
       [maxLon, minLat],
@@ -1802,7 +2741,7 @@ function createTexturedWorldGeometry({ world, bounds, origin }) {
   for (const feature of world.features) {
     if (feature.kind === "green-space") {
       addHorizontalPolygon(
-        buckets.green,
+        buckets[surfaceMaterials.green],
         polygonPoints(feature, origin),
         0.04,
         4,
@@ -1810,17 +2749,39 @@ function createTexturedWorldGeometry({ world, bounds, origin }) {
     }
     if (feature.kind === "water") {
       addHorizontalPolygon(
-        buckets.water,
+        buckets[surfaceMaterials.water],
         polygonPoints(feature, origin),
         0.06,
         8,
       );
     }
+    if (feature.kind === "beach") {
+      addHorizontalPolygon(
+        buckets[surfaceMaterials.sand],
+        polygonPoints(feature, origin),
+        0.055,
+        5,
+      );
+      details.beachAreaCount += 1;
+    }
   }
   for (const feature of world.features) {
-    if (feature.kind === "building")
-      addBuilding(buckets, feature, origin, details);
-    if (feature.kind === "road") addRoad(buckets, feature, origin, details);
+    if (feature.kind === "building") {
+      addBuilding(
+        buckets,
+        feature,
+        origin,
+        details,
+        resolvedRecipe,
+        visualProfiles,
+      );
+    }
+    if (feature.kind === "road") {
+      addRoad(buckets, feature, origin, details, resolvedRecipe);
+    }
+  }
+  if (isDioramaRecipe(resolvedRecipe)) {
+    addDioramaRoadAsphaltJoins(buckets, world, origin, details);
   }
   for (const feature of world.features) {
     if (feature.kind === "tree") {
@@ -1830,6 +2791,7 @@ function createTexturedWorldGeometry({ world, bounds, origin }) {
         feature.id,
         details,
         false,
+        resolvedRecipe,
       );
     }
   }
@@ -1842,9 +2804,12 @@ function createTexturedWorldGeometry({ world, bounds, origin }) {
         exclusions,
         occupiedTrees,
         details,
+        resolvedRecipe,
       );
     }
-    if (feature.kind === "place") addPlace(buckets, feature, origin, details);
+    if (feature.kind === "place") {
+      addPlace(buckets, feature, origin, details, resolvedRecipe);
+    }
   }
 
   const vertexCount = Object.values(buckets).reduce(
@@ -1866,14 +2831,24 @@ function createTexturedWorldGeometry({ world, bounds, origin }) {
     stats: {
       vertexCount,
       triangleCount,
-      artRecipe: ART_RECIPE,
+      artRecipe: resolvedRecipe.artRecipe,
+      buildRecipe: {
+        id: resolvedRecipe.id,
+        version: resolvedRecipe.version,
+        seed: resolvedRecipe.seed,
+      },
       details,
     },
   };
 }
 
 function encodedWorldGeometry(geometry, origin) {
-  const encoded = encodeGlb(geometry.buckets, origin);
+  const encoded = encodeGlb(geometry.buckets, origin, {
+    artRecipe: geometry.stats.artRecipe,
+    textureRecipe: geometry.stats.artRecipe,
+    textureSeed: geometry.stats.buildRecipe.seed,
+    extras: { buildRecipe: geometry.stats.buildRecipe },
+  });
   return Object.freeze({
     bytes: encoded.bytes,
     stats: deepFreeze({
@@ -1883,11 +2858,8 @@ function encodedWorldGeometry(geometry, origin) {
   });
 }
 
-export function createTexturedWorldGlb({ world, bounds, origin }) {
-  return encodedWorldGeometry(
-    createTexturedWorldGeometry({ world, bounds, origin }),
-    origin,
-  );
+export function createTexturedWorldGlb(input) {
+  return encodedWorldGeometry(createTexturedWorldGeometry(input), input.origin);
 }
 
 /**
@@ -1901,8 +2873,16 @@ export function createTexturedWorldRenderArtifacts({
   bounds,
   origin,
   tileIndex,
+  recipe = DEFAULT_WORLD_BUILD_RECIPE,
+  visualProfiles = new Map(),
 }) {
-  const geometry = createTexturedWorldGeometry({ world, bounds, origin });
+  const geometry = createTexturedWorldGeometry({
+    world,
+    bounds,
+    origin,
+    recipe,
+    visualProfiles,
+  });
   const worldGlb = encodedWorldGeometry(geometry, origin);
   const partition = partitionMeshBucketsToWorldTiles({
     buckets: geometry.buckets,
@@ -1926,7 +2906,11 @@ export function createTexturedWorldRenderArtifacts({
         releaseOrigin: origin,
         clippingPolicy: partition.validation.policy,
         boundaryOwnership: partition.validation.boundaryOwnership,
+        buildRecipe: geometry.stats.buildRecipe,
       },
+      artRecipe: geometry.stats.artRecipe,
+      textureRecipe: geometry.stats.artRecipe,
+      textureSeed: geometry.stats.buildRecipe.seed,
     });
     const decodedTextureBytes =
       encoded.materialNames.length * TEXTURE_SIZE * TEXTURE_SIZE * 4;

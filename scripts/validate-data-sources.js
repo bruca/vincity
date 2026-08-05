@@ -267,41 +267,59 @@ function validateBuildJobSource(job) {
     );
   }
 
-  const matches = registry.sources.filter(
-    ({ sourceId }) => sourceId === job.source.registrySourceId,
-  );
-  if (matches.length !== 1) {
-    throw new Error(
-      `World build ${job.jobId || "job"} must reference exactly one registered source named ${job.source.registrySourceId}.`,
+  const validateJobSourceRecord = (jobSource) => {
+    if (
+      !jobSource ||
+      typeof jobSource !== "object" ||
+      Array.isArray(jobSource) ||
+      !identifierPattern.test(jobSource.registrySourceId)
+    ) {
+      throw new Error(`${jobLabel} contains an invalid registered source.`);
+    }
+    const matches = registry.sources.filter(
+      ({ sourceId }) => sourceId === jobSource.registrySourceId,
     );
-  }
-  const source = matches[0];
-  if (source.review.status !== "approved") {
-    throw new Error(
-      `World build ${job.jobId || "job"} source ${source.sourceId} is not approved.`,
-    );
-  }
-  if (!bboxContains(source.artifact.bounds.values, jobBounds)) {
-    throw new Error(
-      `${jobLabel} bounds must be contained within approved source artifact bounds for ${source.sourceId}.`,
-    );
-  }
-
-  const expectedFields = {
-    path: source.artifact.path,
-    sha256: source.artifact.sha256,
-    bytes: source.artifact.bytes,
-    license: source.license.id,
-    attribution: source.license.attribution,
-    acquiredAt: source.acquiredAt,
+    if (matches.length !== 1) {
+      throw new Error(
+        `World build ${job.jobId || "job"} must reference exactly one registered source named ${jobSource.registrySourceId}.`,
+      );
+    }
+    const source = matches[0];
+    if (source.review.status !== "approved") {
+      throw new Error(
+        `World build ${job.jobId || "job"} source ${source.sourceId} is not approved.`,
+      );
+    }
+    if (!bboxContains(source.artifact.bounds.values, jobBounds)) {
+      throw new Error(
+        `${jobLabel} bounds must be contained within approved source artifact bounds for ${source.sourceId}.`,
+      );
+    }
+    const expectedFields = {
+      path: source.artifact.path,
+      sha256: source.artifact.sha256,
+      bytes: source.artifact.bytes,
+      license: source.license.id,
+      attribution: source.license.attribution,
+      acquiredAt: source.acquiredAt,
+      ...(source.datasetRelease
+        ? { datasetRelease: source.datasetRelease }
+        : {}),
+    };
+    const mismatches = Object.entries(expectedFields)
+      .filter(([field, expected]) => jobSource[field] !== expected)
+      .map(([field]) => field);
+    if (mismatches.length > 0) {
+      throw new Error(
+        `World build ${job.jobId || "job"} source ${source.sourceId} differs from its approved registry record: ${mismatches.join(", ")}.`,
+      );
+    }
+    return source;
   };
-  const mismatches = Object.entries(expectedFields)
-    .filter(([field, expected]) => job.source[field] !== expected)
-    .map(([field]) => field);
-  if (mismatches.length > 0) {
-    throw new Error(
-      `World build ${job.jobId || "job"} source ${source.sourceId} differs from its approved registry record: ${mismatches.join(", ")}.`,
-    );
+
+  const source = validateJobSourceRecord(job.source);
+  if (job.schemaVersion === 2) {
+    validateJobSourceRecord(job.buildingSource);
   }
   return source;
 }

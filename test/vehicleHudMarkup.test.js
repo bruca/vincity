@@ -60,3 +60,37 @@ test("vehicle touch controls retain hidden semantics and touch-size styling", ()
     /@media \(max-width:\s*520px\)[\s\S]*\.vehicle-touch-button--enter/,
   );
 });
+
+test("top-down view exposes character movement, location, and compact view controls", () => {
+  assert.match(
+    html,
+    /id="overview-movement-controls"[\s\S]*?aria-label="Top-down character movement"[\s\S]*?hidden/,
+  );
+  for (const action of [
+    "turn-left",
+    "forward",
+    "reverse-brake",
+    "turn-right",
+  ]) {
+    assert.match(
+      html,
+      new RegExp(
+        `id="overview-movement-controls"[\\s\\S]*?data-touch-movement="${action}"`,
+      ),
+    );
+  }
+  assert.match(
+    html,
+    /id="locate-player-button"[\s\S]*?aria-label="Find my character on the map"/,
+  );
+  assert.match(html, /class="map-action-dock"/);
+  assert.match(
+    html,
+    /id="overview-button"[\s\S]*?>[\s\S]*?<small>Map<\/small>/,
+  );
+  assert.match(html, /id="street-button"[\s\S]*?>[\s\S]*?<small>3D<\/small>/);
+  assert.match(html, /id="world-summary"[\s\S]*?hidden/);
+  assert.match(styles, /\.world-summary\[hidden\]\s*{[^}]*display:\s*none/s);
+  assert.match(styles, /\.map-action-dock\s*{[^}]*bottom:\s*0\.8rem/s);
+  assert.match(styles, /\.game-panel\s*{[^}]*background:\s*transparent/s);
+});

@@ -56,7 +56,7 @@ test("health and world manifest endpoints expose bounded public metadata", async
   });
 
   const manifest = await fetch(
-    `${baseUrl}/api/v1/world-releases/nha-trang-core-v1/manifest`,
+    `${baseUrl}/api/v1/world-releases/nha-trang-core-v2/manifest`,
   );
   assert.equal(manifest.status, 200);
   assert.equal((await manifest.json()).release.status, "planned");

@@ -4,12 +4,15 @@ const assert = require("node:assert/strict");
 test("building sample overlays stay non-pickable and inside the semantic envelope", async (t) => {
   const { NullEngine } = await import("@babylonjs/core/Engines/nullEngine.js");
   const { Scene } = await import("@babylonjs/core/scene.js");
+  const { TransformNode } =
+    await import("@babylonjs/core/Meshes/transformNode.js");
   const { createBabylonBuildingSamplePreview } =
     await import("../src/client/babylonBuildingSamplePreview.mjs");
   const { createBuildingPreviewSet } =
     await import("../src/client/creatorBuildingSamples.mjs");
   const engine = new NullEngine();
   const scene = new Scene(engine);
+  const presentationRoot = new TransformNode("compact-city-root", scene);
   t.after(() => {
     scene.dispose();
     engine.dispose();
@@ -30,6 +33,7 @@ test("building sample overlays stay non-pickable and inside the semantic envelop
   const adapter = createBabylonBuildingSamplePreview({
     scene,
     semantic: { features: [feature] },
+    presentationRoot,
   });
   const previewSet = createBuildingPreviewSet({
     target: {
@@ -53,6 +57,10 @@ test("building sample overlays stay non-pickable and inside the semantic envelop
   assert.ok(creatorMeshes.length >= 5);
   assert.equal(
     creatorMeshes.every(({ isPickable }) => !isPickable),
+    true,
+  );
+  assert.equal(
+    creatorMeshes.every(({ parent }) => parent === presentationRoot),
     true,
   );
   for (const mesh of creatorMeshes) {

@@ -26,12 +26,13 @@ const developmentGeneratedPublicRoot = path.join(
 const generatedRoot = path.join(projectRoot, "data", "generated");
 const defaultJob = path.join(
   worldDataRoot,
-  "nha-trang-core-v1",
+  "nha-trang-core-v2",
   "jobs",
-  "downtown-preview.json",
+  "downtown-northwest-preview.json",
 );
 const clientPublicRoot = path.join(projectRoot, "src", "client", "public");
-const developmentVisualFeatureId = "osm-way-776833646-building";
+const developmentVisualFeatureId =
+  "overture-08f49112-38d8-49c8-8348-cf21b050bd1d-building";
 
 function resolveBelow(root, candidate, label) {
   const resolved = path.resolve(projectRoot, candidate);
@@ -219,9 +220,32 @@ function copyClientPublicAssets(generatedPublicRoot = baseGeneratedPublicRoot) {
     "Generated public root",
   );
   fs.mkdirSync(generatedPublicRoot, { recursive: true });
-  for (const filename of fs.readdirSync(clientPublicRoot).sort()) {
-    const source = path.join(clientPublicRoot, filename);
-    if (!fs.statSync(source).isFile()) continue;
+  const entries = fs
+    .readdirSync(clientPublicRoot, { recursive: true, withFileTypes: true })
+    .sort((left, right) => {
+      const leftPath = path.relative(
+        clientPublicRoot,
+        path.join(left.parentPath || left.path, left.name),
+      );
+      const rightPath = path.relative(
+        clientPublicRoot,
+        path.join(right.parentPath || right.path, right.name),
+      );
+      return leftPath.localeCompare(rightPath);
+    });
+  for (const entry of entries) {
+    const source = path.join(entry.parentPath || entry.path, entry.name);
+    const information = fs.lstatSync(source);
+    if (information.isSymbolicLink()) {
+      throw new Error("Client public assets must not contain symbolic links.");
+    }
+    if (entry.isDirectory()) continue;
+    if (!entry.isFile() || !information.isFile()) {
+      throw new Error(
+        "Client public assets may contain only files and directories.",
+      );
+    }
+    const filename = path.relative(clientPublicRoot, source);
     const destination = resolveBelow(
       generatedPublicRoot,
       path.join(generatedPublicRoot, filename),
@@ -299,7 +323,20 @@ async function run(
     "World build source",
   );
   const sourceBytes = fs.readFileSync(sourcePath);
-  const baseResult = buildWorldPack({ job, sourceBytes });
+  const buildingSourceBytes = job.buildingSource
+    ? fs.readFileSync(
+        resolveBelow(
+          worldDataRoot,
+          job.buildingSource.path,
+          "World building source",
+        ),
+      )
+    : null;
+  const baseResult = buildWorldPack({
+    job,
+    sourceBytes,
+    buildingSourceBytes,
+  });
   logger.log(
     JSON.stringify({
       service: "world-builder",

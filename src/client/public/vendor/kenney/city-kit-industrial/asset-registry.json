@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-city-kit-industrial-1.0-99a09ff148056678",
+  "kit": {
+    "name": "City Kit (Industrial)",
+    "creator": "Kenney",
+    "version": "1.0"
+  },
+  "source": {
+    "officialPageUrl": "https://kenney.nl/assets/city-kit-industrial",
+    "downloadUrl": "https://kenney.nl/media/pages/assets/city-kit-industrial/5fcb837741-1750838303/kenney_city-kit-industrial_1.0.zip",
+    "acquiredOn": "2026-08-04",
+    "releaseNote": null,
+    "archive": {
+      "fileName": "kenney_city-kit-industrial_1.0.zip",
+      "mediaType": "application/zip",
+      "bytes": 3805564,
+      "sha256": "99a09ff148056678c0c3b7977ad9dbce55d2f243e06fbfc7c28642accef4dd9e",
+      "includedInRepository": false
+    },
+    "archiveInventory": {
+      "glbModelCount": 25,
+      "fbxModelCount": 25,
+      "objModelCount": 25,
+      "glbModels": [
+        "building-a",
+        "building-b",
+        "building-c",
+        "building-d",
+        "building-e",
+        "building-f",
+        "building-g",
+        "building-h",
+        "building-i",
+        "building-j",
+        "building-k",
+        "building-l",
+        "building-m",
+        "building-n",
+        "building-o",
+        "building-p",
+        "building-q",
+        "building-r",
+        "building-s",
+        "building-t",
+        "chimney-basic",
+        "chimney-large",
+        "chimney-medium",
+        "chimney-small",
+        "detail-tank"
+      ]
+    }
+  },
+  "rights": {
+    "assets": {
+      "licenseId": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "evidence": {
+        "path": "LICENSE.txt",
+        "bytes": 708,
+        "sha256": "bf1195a387c996ab4bb6d05bb7ead8c5b233c0532634fec916ef9e090936c3e5",
+        "statements": [
+          "License: (Creative Commons Zero, CC0)",
+          "You can use this content for personal, educational, and commercial purposes."
+        ]
+      }
+    }
+  },
+  "selection": {
+    "selectedGlbModelCount": 7,
+    "reason": "A bounded set of broad and irregular factory or warehouse forms for source-constrained industrial overview presentation.",
+    "excluded": "The archive, FBX, OBJ, previews, sample composition, URL shortcuts, separate props, alternate textures, and unselected GLBs are not vendored."
+  },
+  "usage": {
+    "role": "cosmetic-industrial-building-overview-templates",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "nativeUnits": "upstream-grid-unit",
+    "frontAxis": "+Z",
+    "frontAxisEvidence": "Kenney model convention, checked against the official per-model previews and entrance or frontage geometry; some industrial forms are intentionally asymmetric.",
+    "note": "These generic models may be uniformly fitted inside source-derived building envelopes only when source semantics permit an industrial presentation. They do not establish use, identity, footprint, height, facade, collision, ownership, or any other Nha Trang fact."
+  },
+  "assets": [
+    {
+      "id": "industrial-building-a",
+      "path": "models/building-a.glb",
+      "sourceArchivePath": "Models/GLB format/building-a.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 176884,
+      "sha256": "62b0b9ffbcea8dd914a899cacd10b54629bf7013db7bd221f2708c7ba8b054ea",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-1.0410664081573486, 0, -0.6210001707077026],
+        "max": [1.042521595954895, 1.4700000286102295, 0.6210000514984131]
+      }
+    },
+    {
+      "id": "industrial-building-b",
+      "path": "models/building-b.glb",
+      "sourceArchivePath": "Models/GLB format/building-b.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 211608,
+      "sha256": "b199574a95e26d10bfa55e1b6846f982876426e11deac401431607377d099752",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [
+          -1.0410664081573486, -4.242983379770251e-16, -0.6389999389648438
+        ],
+        "max": [1.042521595954895, 1.4700000286102295, 0.6230001449584961]
+      }
+    },
+    {
+      "id": "industrial-building-c",
+      "path": "models/building-c.glb",
+      "sourceArchivePath": "Models/GLB format/building-c.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 159552,
+      "sha256": "a17f4f45a6495d6341952fc44d1432674dccc52bf135c47092ed5ffaec52fee4",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [
+          -0.841793954372406, -2.2728930587948785e-15, -0.9110000133514404
+        ],
+        "max": [1.0341408252716064, 1.25, 1.1970213651657104]
+      }
+    },
+    {
+      "id": "industrial-building-q",
+      "path": "models/building-q.glb",
+      "sourceArchivePath": "Models/GLB format/building-q.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 180820,
+      "sha256": "43ad3628a58af108fb93e41477480a26a4ef1e96142732a19b31db9bdfe02fd5",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-1.298206090927124, 0, -0.8738914132118225],
+        "max": [0.841793954372406, 0.8799999952316284, 0.8960001468658447]
+      }
+    },
+    {
+      "id": "industrial-building-r",
+      "path": "models/building-r.glb",
+      "sourceArchivePath": "Models/GLB format/building-r.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 164696,
+      "sha256": "e39386a6206ad0c4b97d1c064ed5c62783fe8fad7d9338b89ef3cd6b38795ad3",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-1.2417939901351929, 0, -0.6360000371932983],
+        "max": [1.2417939901351929, 1.3930000066757202, 0.6360001564025879]
+      }
+    },
+    {
+      "id": "industrial-building-s",
+      "path": "models/building-s.glb",
+      "sourceArchivePath": "Models/GLB format/building-s.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 80760,
+      "sha256": "9faa4c5ea83ce5d02ca0391598b12da2e7b2bf2cdde5049c319b49108cf0fd3e",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-1.0699999332427979, 0, -0.4581378400325775],
+        "max": [1.0500000715255737, 0.8367910385131836, 0.4581378400325775]
+      }
+    },
+    {
+      "id": "industrial-building-t",
+      "path": "models/building-t.glb",
+      "sourceArchivePath": "Models/GLB format/building-t.glb",
+      "kind": "industrial-building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 139464,
+      "sha256": "8148114de4a2c154ae8e0621c480437351440a4402620acd1ab9d1001a03362f",
+      "geographicTruth": false,
+      "collision": "none",
+      "frontAxis": "+Z",
+      "dependencies": ["industrial-colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.8608629107475281, 0, -0.695000171661377],
+        "max": [0.8608628511428833, 1.014552116394043, 0.6950000524520874]
+      }
+    },
+    {
+      "id": "industrial-colormap",
+      "path": "models/Textures/colormap.png",
+      "sourceArchivePath": "Models/GLB format/Textures/colormap.png",
+      "kind": "shared-texture",
+      "mediaType": "image/png",
+      "bytes": 11107,
+      "sha256": "4a912ef8e95fbec4ac0cacc295b9221a4b66c482d4f90bec4e2277689c21a623",
+      "geographicTruth": false,
+      "collision": "none",
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "rgba"
+      },
+      "bounds": null
+    }
+  ]
+}

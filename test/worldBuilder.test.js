@@ -109,6 +109,9 @@ test("OSM normalization retains geography and labels inference honestly", async 
         tags: {
           building: "yes",
           height: "12 m",
+          "roof:shape": "flat",
+          "addr:housenumber": " 42 ",
+          "addr:street": "Đường Mẫu",
           amenity: "restaurant",
           name: "Nhà hàng",
         },
@@ -183,6 +186,12 @@ test("OSM normalization retains geography and labels inference honestly", async 
       },
       { type: "relation", id: 17, tags: { building: "yes" } },
       { type: "node", id: 18, lon: null, lat: 12, tags: { amenity: "cafe" } },
+      {
+        type: "way",
+        id: 19,
+        geometry: ring(0.0028),
+        tags: { natural: "beach", surface: "sand", name: "Bãi biển" },
+      },
     ],
   };
   const world = normalizeOsmSnapshot(snapshot, { sourceId: "fixture-osm" });
@@ -191,6 +200,7 @@ test("OSM normalization retains geography and labels inference honestly", async 
   assert.equal(world.counts.road, 4);
   assert.equal(world.counts.water, 2);
   assert.equal(world.counts["green-space"], 3);
+  assert.equal(world.counts.beach, 1);
   assert.equal(world.counts.tree, 1);
   assert.equal(world.counts.place, 4);
   assert.ok(Object.isFrozen(world));
@@ -204,6 +214,23 @@ test("OSM normalization retains geography and labels inference honestly", async 
       [19.2, "hotel-default-6-levels-v1"],
       [9.6, "building-default-3-levels-v1"],
     ],
+  );
+  const sourcedBuilding = world.features.find(
+    ({ id }) => id === "osm-way-3-building",
+  );
+  assert.equal(sourcedBuilding.properties.roofShape, "flat");
+  assert.deepEqual(sourcedBuilding.properties.address, {
+    houseNumber: "42",
+    street: "Đường Mẫu",
+  });
+  assert.equal(sourcedBuilding.properties.buildingLevels, null);
+  const levelDerivedBuilding = world.features.find(
+    ({ id }) => id === "osm-way-4-building",
+  );
+  assert.equal(levelDerivedBuilding.properties.buildingLevels, 4);
+  assert.equal(
+    levelDerivedBuilding.properties.buildingLevelsRule,
+    "osm-building-levels",
   );
   assert.deepEqual(
     world.features
@@ -449,6 +476,117 @@ test("OSM normalization clips every bounded geometry and excludes degenerate res
   }
 });
 
+test("OSM normalization preserves capped source dimension evidence", async () => {
+  const { normalizeOsmSnapshot, OSM_NORMALIZER_LIMITS } =
+    await import("../src/world/build/osmSnapshot.mjs");
+  const world = normalizeOsmSnapshot(
+    {
+      elements: [
+        {
+          type: "way",
+          id: 201,
+          geometry: ring(),
+          tags: { building: "yes", height: "240", "building:levels": "8" },
+        },
+        {
+          type: "way",
+          id: 202,
+          geometry: ring(0.0002),
+          tags: { building: "yes", "building:levels": "300" },
+        },
+      ],
+    },
+    { sourceId: "fixture-osm" },
+  );
+  const heightCapped = world.features.find(
+    ({ id }) => id === "osm-way-201-building",
+  ).properties;
+  assert.equal(heightCapped.sourceHeightM, 240);
+  assert.equal(heightCapped.heightM, 180);
+  assert.equal(heightCapped.heightRule, "osm-height-capped-180m");
+  assert.equal(heightCapped.sourceBuildingLevels, 8);
+  assert.equal(heightCapped.buildingLevels, 8);
+  assert.equal(heightCapped.buildingLevelsRule, "osm-building-levels");
+
+  const levelsCapped = world.features.find(
+    ({ id }) => id === "osm-way-202-building",
+  ).properties;
+  assert.equal(levelsCapped.sourceBuildingLevels, 300);
+  assert.equal(levelsCapped.buildingLevels, 256);
+  assert.equal(
+    levelsCapped.buildingLevelsRule,
+    "osm-building-levels-capped-256",
+  );
+  assert.equal(levelsCapped.heightM, 180);
+  assert.equal(levelsCapped.heightRule, "building-levels-3-2m-capped-180m-v1");
+  assert.equal(OSM_NORMALIZER_LIMITS.maxBuildingHeightM, 180);
+  assert.equal(OSM_NORMALIZER_LIMITS.maxBuildingLevels, 256);
+});
+
+test("world quality counts capped OSM dimensions as sourced subsets", async () => {
+  const { buildWorldPack, sha256 } =
+    await import("../src/world/build/worldBuilder.mjs");
+  const sourceBytes = Buffer.from(
+    JSON.stringify({
+      osm3s: { timestamp_osm_base: "2026-08-03T00:00:00Z" },
+      elements: [
+        {
+          type: "way",
+          id: 301,
+          geometry: ring(),
+          tags: { building: "yes", height: "240" },
+        },
+        {
+          type: "way",
+          id: 302,
+          geometry: ring(0.0002),
+          tags: { building: "yes", "building:levels": "300" },
+        },
+        {
+          type: "way",
+          id: 303,
+          geometry: ring(0.0004),
+          tags: { building: "yes" },
+        },
+      ],
+    }),
+  );
+  const job = fixtureJob();
+  job.source = {
+    ...job.source,
+    bytes: sourceBytes.length,
+    sha256: sha256(sourceBytes),
+  };
+  const pack = buildWorldPack({ job, sourceBytes });
+  const report = JSON.parse(
+    pack.assets.find(({ extension }) => extension === "report.json").bytes,
+  );
+  assert.deepEqual(
+    {
+      features: report.quality.buildings.features,
+      sourcedHeights: report.quality.buildings.sourcedHeights,
+      cappedSourcedHeights: report.quality.buildings.cappedSourcedHeights,
+      inferredHeights: report.quality.buildings.inferredHeights,
+      sourcedLevelCounts: report.quality.buildings.sourcedLevelCounts,
+      cappedSourcedLevelCounts:
+        report.quality.buildings.cappedSourcedLevelCounts,
+      cappedLevelDerivedHeights:
+        report.quality.buildings.cappedLevelDerivedHeights,
+      dimensionLimits: report.quality.buildings.dimensionLimits,
+    },
+    {
+      features: 3,
+      sourcedHeights: 1,
+      cappedSourcedHeights: 1,
+      inferredHeights: 2,
+      sourcedLevelCounts: 1,
+      cappedSourcedLevelCounts: 1,
+      cappedLevelDerivedHeights: 1,
+      dimensionLimits: { heightM: 180, sourceLevels: 256 },
+    },
+  );
+});
+
 test("the checked-in OSM baseline stays deterministic and inside its WGS84 bounds", async () => {
   const { normalizeOsmSnapshot } =
     await import("../src/world/build/osmSnapshot.mjs");
@@ -469,6 +607,7 @@ test("the checked-in OSM baseline stays deterministic and inside its WGS84 bound
     road: 40,
     building: 17,
     "green-space": 3,
+    beach: 1,
   });
   for (const feature of first.features) {
     for (const [longitude, latitude] of geometryCoordinatePairs(
@@ -487,7 +626,7 @@ test("world build jobs reject unsafe, oversized, and unregistered inputs", async
   assert.equal(defineWorldBuildJob(valid).mode, "preview");
   const cases = [
     [{ ...valid, surprise: true }, "invalid_world_build_job"],
-    [{ ...valid, schemaVersion: 2 }, "unsupported_world_build_schema"],
+    [{ ...valid, schemaVersion: 3 }, "unsupported_world_build_schema"],
     [{ ...valid, mode: "production" }, "invalid_world_build_mode"],
     [{ ...valid, bounds: [1, 2] }, "invalid_world_build_bounds"],
     [
@@ -526,6 +665,13 @@ test("world build jobs reject unsafe, oversized, and unregistered inputs", async
       { ...valid, recipe: { ...valid.recipe, extra: true } },
       "invalid_world_build_job",
     ],
+    [
+      {
+        ...valid,
+        recipe: { ...valid.recipe, id: "unknown-world-massing" },
+      },
+      "unsupported_world_build_recipe",
+    ],
   ];
   for (const [candidate, code] of cases) {
     assert.throws(() => defineWorldBuildJob(candidate), { code });
@@ -557,7 +703,7 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
   const renderTileArtifacts = first.manifest.artifacts.filter(({ id }) =>
     id.startsWith("render-street-lod0-utm49n-"),
   );
-  assert.equal(renderTileArtifacts.length, 11);
+  assert.equal(renderTileArtifacts.length, 12);
   assert.equal(first.manifest.artifacts.length, 8 + renderTileArtifacts.length);
   assert.match(first.manifest.sourceRegistryUrl, /\.sources\.json$/);
   assert.match(first.manifest.attributionUrl, /\.attribution\.txt$/);
@@ -584,6 +730,7 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
     version: "2.0.0",
     generator: "deterministic-procedural",
   });
+  assert.deepEqual(gltf.extras.buildRecipe, job.recipe);
   assert.match(gltf.extras.artTruthBoundary, /Generic procedural detail/);
   const materialNames = gltf.materials.map(({ name }) => name);
   for (const material of [
@@ -603,6 +750,7 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
   );
   const report = JSON.parse(reportAsset.bytes);
   assert.equal(report.mesh.artRecipe.version, "2.0.0");
+  assert.deepEqual(report.mesh.buildRecipe, job.recipe);
   assert.equal(report.mesh.details.buildingCount, 17);
   assert.equal(report.mesh.details.roadCount, 40);
   assert.ok(report.mesh.details.parapetSegmentCount > 100);
@@ -611,6 +759,13 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
   assert.ok(report.mesh.details.streetlightCount > 10);
   assert.ok(report.mesh.details.proceduralTreeCount > 5);
   assert.equal(report.mesh.details.placeBeaconCount, 42);
+  assert.equal(
+    Object.values(report.mesh.details.buildingArchetypes).reduce(
+      (total, count) => total + count,
+      0,
+    ),
+    17,
+  );
   assert.ok(report.mesh.vertexCount < 25_000);
   const semanticAsset = first.assets.find(
     ({ extension }) => extension === "scene.json",
@@ -634,6 +789,18 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
       "unverified-procedural-mock",
     );
     assert.ok(Array.isArray(building.mockProfile.placeAnchors));
+    assert.equal(building.visualProfile.schemaVersion, 1);
+    assert.equal(building.visualProfile.metricContract.metresPerRenderUnit, 1);
+    assert.equal(building.visualProfile.metricContract.horizontalScale, 1);
+    assert.equal(building.visualProfile.metricContract.verticalScale, 1);
+    assert.equal(
+      building.visualProfile.metricContract.canonicalFootprintMutation,
+      false,
+    );
+    assert.equal(
+      building.visualProfile.metricContract.canonicalHeightMutation,
+      false,
+    );
   }
   assert.ok(
     semantic.features
@@ -767,6 +934,196 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
   );
 });
 
+test("the v2 expansion uses a flat compact diorama without changing canonical world data", async () => {
+  const { buildWorldPack } =
+    await import("../src/world/build/worldBuilder.mjs");
+  const v2JobPath = path.join(
+    projectRoot,
+    "data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json",
+  );
+  const job = JSON.parse(fs.readFileSync(v2JobPath, "utf8"));
+  const pack = buildWorldPack({
+    job,
+    sourceBytes: fs.readFileSync(path.join(projectRoot, job.source.path)),
+    buildingSourceBytes: fs.readFileSync(
+      path.join(projectRoot, job.buildingSource.path),
+    ),
+  });
+  assert.deepEqual(job.recipe, {
+    id: "compact-city-diorama",
+    version: "1.0.0",
+    seed: "nha-trang-downtown-northwest-diorama-v1",
+  });
+  assert.deepEqual(pack.manifest.recipe, job.recipe);
+
+  const semantic = JSON.parse(
+    pack.assets.find(({ extension }) => extension === "scene.json").bytes,
+  );
+  const buildings = semantic.features.filter(({ kind }) => kind === "building");
+  assert.equal(buildings.length, 392);
+  assert.equal(
+    buildings.filter(
+      ({ properties }) =>
+        properties.buildingLevelsRule === "overture-num-floors",
+    ).length,
+    32,
+  );
+  assert.equal(
+    buildings.every(
+      ({ source }) =>
+        source.registrySourceId === "overture-buildings" &&
+        source.datasetRelease === "2026-07-22.0" &&
+        Array.isArray(source.upstreamSources),
+    ),
+    true,
+  );
+  assert.equal(
+    buildings.every(
+      ({ visualProfile }) =>
+        visualProfile.styleFamily === "compact-low-poly-city-diorama" &&
+        visualProfile.presentationProfile === "flat-diorama" &&
+        visualProfile.facade.modeledWindows ===
+          (visualProfile.formArchetype !== "canopy") &&
+        visualProfile.metricContract.metresPerRenderUnit === 1 &&
+        visualProfile.metricContract.horizontalScale === 1 &&
+        visualProfile.metricContract.verticalScale === 1 &&
+        visualProfile.metricContract.canonicalFootprintMutation === false &&
+        visualProfile.metricContract.canonicalHeightMutation === false,
+    ),
+    true,
+  );
+
+  const report = JSON.parse(
+    pack.assets.find(({ extension }) => extension === "report.json").bytes,
+  );
+  assert.deepEqual(report.mesh.artRecipe, {
+    id: "vincity-compact-city-diorama",
+    version: "1.0.0",
+    generator: "deterministic-procedural",
+  });
+  assert.deepEqual(report.mesh.buildRecipe, job.recipe);
+  assert.equal(report.quality.buildings.sourcedHeights, 0);
+  assert.equal(report.quality.buildings.inferredHeights, 392);
+  assert.equal(report.quality.buildings.sourcedLevelCounts, 32);
+  assert.equal(report.quality.buildings.sourcedRoofShapes, 0);
+  assert.equal(report.quality.buildings.visualProfiles, 392);
+  assert.deepEqual(report.quality.buildingCoverage, {
+    ruleId: "overture-osm-first-building-coverage-v1",
+    baseBuildingCount: 65,
+    supplementalBuildingCount: 392,
+    replacedBaseBuildingCount: 65,
+    preservedUnmatchedBaseBuildingCount: 0,
+    additionalBuildingCount: 327,
+    finalBuildingCount: 392,
+    unresolvedBaseFeatureIds: [],
+    upstreamDatasetCounts: {
+      "Google Open Buildings": 172,
+      "Microsoft ML Buildings": 154,
+      OpenStreetMap: 66,
+    },
+  });
+  assert.equal(report.mesh.details.beachAreaCount, 1);
+  assert.deepEqual(report.quality.buildings.archetypes, {
+    "compact-block": 242,
+    "large-slab": 8,
+    lowrise: 11,
+    rowhouse: 128,
+    tower: 3,
+  });
+  assert.deepEqual(report.quality.buildings.uses, {
+    commercial: 5,
+    generic: 387,
+  });
+  assert.deepEqual(
+    report.mesh.details.buildingArchetypes,
+    report.quality.buildings.archetypes,
+  );
+  assert.ok(report.mesh.details.facadeFloorBandCount > 0);
+  assert.ok(report.mesh.details.facadeBayCount > 0);
+  assert.ok(report.mesh.details.facadeWindowCount > 0);
+  assert.ok(report.mesh.details.awningSegmentCount > 0);
+  assert.ok(report.mesh.details.roofTierCount > 0);
+  assert.equal(report.mesh.details.canopyColumnCount, 0);
+  assert.ok(report.mesh.details.conicalTreeCount > 0);
+  assert.ok(report.mesh.details.roadAsphaltJoinCount > 0);
+  assert.ok(report.mesh.details.roadAsphaltJoinMaximumCornerCount <= 4);
+  assert.ok(
+    report.mesh.details.roadAsphaltJoinCornerCount <=
+      report.mesh.details.roadAsphaltJoinCount * 4,
+  );
+  assert.ok(report.mesh.vertexCount < 200_000);
+  assert.equal(report.renderTiles.validation.status, "pass");
+
+  const glb = pack.assets.find(
+    ({ id, extension }) => id === "render-glb" || extension === "glb",
+  ).bytes;
+  const gltf = parseGlbJson(glb);
+  assert.deepEqual(gltf.extras.buildRecipe, job.recipe);
+  const materialNames = gltf.materials.map(({ name }) => name);
+  assert.equal(
+    materialNames.every((name) => name.startsWith("diorama")),
+    true,
+  );
+  for (const name of [
+    "dioramaAsphalt",
+    "dioramaSidewalk",
+    "dioramaRoadMarking",
+    "dioramaTrim",
+    "dioramaRoof",
+    "dioramaWindow",
+    "dioramaGreen",
+    "dioramaSand",
+    "dioramaTreeFoliage",
+  ]) {
+    assert.ok(materialNames.includes(name), `missing ${name}`);
+  }
+  const maximumGeneratedY = Math.max(
+    ...gltf.meshes[0].primitives.map(
+      (primitive) => gltf.accessors[primitive.attributes.POSITION].max[1],
+    ),
+  );
+  const maximumCanonicalHeight = Math.max(
+    ...buildings.map(({ properties }) => properties.heightM),
+  );
+  assert.ok(maximumGeneratedY <= maximumCanonicalHeight + 1e-5);
+
+  const sourceBytes = fs.readFileSync(path.join(projectRoot, job.source.path));
+  const priorPresentationPack = buildWorldPack({
+    job: {
+      ...job,
+      recipe: {
+        id: "compact-city-builder-massing",
+        version: "1.0.0",
+        seed: job.recipe.seed,
+      },
+    },
+    sourceBytes,
+    buildingSourceBytes: fs.readFileSync(
+      path.join(projectRoot, job.buildingSource.path),
+    ),
+  });
+  const priorSemantic = JSON.parse(
+    priorPresentationPack.assets.find(
+      ({ extension }) => extension === "scene.json",
+    ).bytes,
+  );
+  const canonicalOnly = (document) => ({
+    ...document,
+    features: document.features.map(
+      ({ visualProfile: _visualProfile, ...feature }) => feature,
+    ),
+  });
+  assert.deepEqual(canonicalOnly(semantic), canonicalOnly(priorSemantic));
+  for (const extension of ["collision.json", "navigation.json"]) {
+    assert.deepEqual(
+      pack.assets.find((asset) => asset.extension === extension).bytes,
+      priorPresentationPack.assets.find(
+        (asset) => asset.extension === extension,
+      ).bytes,
+    );
+  }
+});
+
 test("world mesh generator covers water, vegetation, and POI placeholders", async () => {
   const { normalizeOsmSnapshot } =
     await import("../src/world/build/osmSnapshot.mjs");
@@ -793,6 +1150,12 @@ test("world mesh generator covers water, vegetation, and POI placeholders", asyn
           tags: { shop: "cafe", name: "Điểm xây dựng" },
         },
         { type: "way", id: 3, geometry: ring(), tags: { natural: "water" } },
+        {
+          type: "way",
+          id: 4,
+          geometry: ring(0.0004),
+          tags: { natural: "beach", surface: "sand" },
+        },
       ],
     },
     { sourceId: "fixture-osm" },
@@ -804,15 +1167,136 @@ test("world mesh generator covers water, vegetation, and POI placeholders", asyn
   });
   assert.ok(result.bytes.length > 2_000);
   assert.ok(result.stats.vertexCount > 200);
-  assert.equal(result.stats.materialCount, 6);
+  assert.equal(result.stats.materialCount, 7);
   assert.equal(result.stats.artRecipe.version, "2.0.0");
   assert.equal(result.stats.details.sourcedTreeCount, 1);
   assert.equal(result.stats.details.proceduralTreeCount, 0);
   assert.equal(result.stats.details.placeBeaconCount, 1);
-  assert.equal(parseGlbJson(result.bytes).materials.length, 6);
+  assert.equal(result.stats.details.beachAreaCount, 1);
+  assert.equal(parseGlbJson(result.bytes).materials.length, 7);
   assert.equal(WORLD_MESH_LIMITS.maxVertices, 250_000);
   assert.equal(WORLD_MESH_LIMITS.maxProceduralTrees, 48);
   assert.equal(WORLD_MESH_LIMITS.maxStreetlights, 64);
+});
+
+test("diorama roads close only true source bends and junctions with width-derived asphalt", async () => {
+  const { projectBoundsCenter } =
+    await import("../src/world/build/projection.mjs");
+  const { createTexturedWorldGlb } =
+    await import("../src/world/build/texturedGlb.mjs");
+  const bounds = [109.1965, 12.24, 109.198, 12.241];
+  const shared = [109.197, 12.2405];
+  const features = [
+    {
+      id: "fixture-road-main",
+      kind: "road",
+      geometry: {
+        type: "LineString",
+        coordinates: [[109.1968, 12.2405], shared, [109.197, 12.2407]],
+      },
+      properties: { highway: "primary", widthM: 8 },
+    },
+    {
+      id: "fixture-road-branch",
+      kind: "road",
+      geometry: {
+        type: "LineString",
+        coordinates: [shared, [109.1972, 12.2405]],
+      },
+      properties: { highway: "secondary", widthM: 6 },
+    },
+    {
+      id: "fixture-road-bend",
+      kind: "road",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [109.1974, 12.2402],
+          [109.19755, 12.2402],
+          [109.19755, 12.24035],
+        ],
+      },
+      properties: { highway: "residential", widthM: 4 },
+    },
+    {
+      id: "fixture-road-near-but-distinct",
+      kind: "road",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [109.19700001, 12.2405],
+          [109.1972, 12.2407],
+        ],
+      },
+      properties: { highway: "service", widthM: 3 },
+    },
+  ];
+  const input = {
+    world: { features },
+    bounds,
+    origin: projectBoundsCenter(bounds),
+  };
+  const recipe = {
+    id: "compact-city-diorama",
+    version: "1.0.0",
+    seed: "fixture-road-joins",
+  };
+  const first = createTexturedWorldGlb({ ...input, recipe });
+  const second = createTexturedWorldGlb({ ...input, recipe });
+  const priorPresentation = createTexturedWorldGlb(input);
+
+  assert.deepEqual(first.bytes, second.bytes);
+  assert.equal(first.stats.details.roadCount, 4);
+  assert.equal(first.stats.details.roadAsphaltJoinCount, 2);
+  assert.equal(first.stats.details.roadAsphaltJoinCornerCount, 8);
+  assert.equal(first.stats.details.roadAsphaltJoinMaximumCornerCount, 4);
+  assert.equal(first.stats.details.roadSidewalkJoinCount, 1);
+  assert.equal(priorPresentation.stats.details.roadAsphaltJoinCount, undefined);
+  assert.equal(
+    priorPresentation.stats.details.roadAsphaltJoinCornerCount,
+    undefined,
+  );
+  assert.equal(
+    priorPresentation.stats.details.roadAsphaltJoinMaximumCornerCount,
+    undefined,
+  );
+  assert.equal(
+    priorPresentation.stats.details.roadSidewalkJoinCount,
+    undefined,
+  );
+  assert.ok(first.stats.vertexCount > priorPresentation.stats.vertexCount);
+
+  const gltf = parseGlbJson(first.bytes);
+  const asphaltMaterial = gltf.materials.findIndex(
+    ({ name }) => name === "dioramaAsphalt",
+  );
+  const sidewalkMaterial = gltf.materials.findIndex(
+    ({ name }) => name === "dioramaSidewalk",
+  );
+  const asphaltPrimitive = gltf.meshes[0].primitives.find(
+    ({ material }) => material === asphaltMaterial,
+  );
+  const sidewalkPrimitive = gltf.meshes[0].primitives.find(
+    ({ material }) => material === sidewalkMaterial,
+  );
+  const roadMarkingMaterial = gltf.materials.findIndex(
+    ({ name }) => name === "dioramaRoadMarking",
+  );
+  const roadMarkingPrimitive = gltf.meshes[0].primitives.find(
+    ({ material }) => material === roadMarkingMaterial,
+  );
+  const asphaltMaximumY =
+    gltf.accessors[asphaltPrimitive.attributes.POSITION].max[1];
+  const sidewalkMaximumY =
+    gltf.accessors[sidewalkPrimitive.attributes.POSITION].max[1];
+  const roadMarkingMinimumY =
+    gltf.accessors[roadMarkingPrimitive.attributes.POSITION].min[1];
+  assert.equal(gltf.accessors[asphaltPrimitive.attributes.POSITION].count, 32);
+  assert.equal(asphaltMaximumY, 0.18);
+  assert.equal(sidewalkMaximumY, 0.165);
+  assert.equal(roadMarkingMinimumY, 0.155);
+  assert.ok(asphaltMaximumY > sidewalkMaximumY);
+  assert.ok(roadMarkingMinimumY - 0.08 >= 0.07);
 });
 
 test("world mesh generator rejects detail beyond the bounded vertex budget", async () => {

@@ -75,7 +75,8 @@ test("street-imagery worker accepts one explicit allowlisted world job", async (
     return counts;
   }, {});
   assert.deepEqual(featureCounts, {
-    building: 65,
+    beach: 1,
+    building: 392,
     "green-space": 4,
     place: 157,
     road: 91,
@@ -107,7 +108,10 @@ test("street-imagery worker accepts one explicit allowlisted world job", async (
     ],
   });
   assert.equal(match.assignments.length, 1);
-  assert.equal(match.assignments[0].featureId, "osm-way-1050183741-building");
+  assert.equal(
+    match.assignments[0].featureId,
+    "overture-d1b159f3-65aa-4b15-8f4a-94338be7ffc6-building",
+  );
   assert.equal(match.assignments[0].distanceM, 7.287);
 });
 

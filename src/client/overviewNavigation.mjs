@@ -178,6 +178,36 @@ export function focusOverviewAtAnchor({
   });
 }
 
+export function panOverviewBetweenAnchors({
+  target,
+  radiusM,
+  previousAnchor,
+  currentAnchor,
+  bounds,
+  minRadiusM,
+  maxRadiusM,
+}) {
+  requireFinitePoint(previousAnchor, "Previous overview pan anchor");
+  requireFinitePoint(currentAnchor, "Current overview pan anchor");
+  const current = clampOverviewState({
+    target,
+    radiusM,
+    bounds,
+    minRadiusM,
+    maxRadiusM,
+  });
+  return clampOverviewState({
+    target: {
+      x: current.target.x + previousAnchor.x - currentAnchor.x,
+      z: current.target.z + previousAnchor.z - currentAnchor.z,
+    },
+    radiusM: current.radiusM,
+    bounds,
+    minRadiusM,
+    maxRadiusM,
+  });
+}
+
 export function groundAnchorFromRay({
   origin,
   direction,
@@ -286,8 +316,8 @@ export function isOverviewDoubleTap(previousTap, currentTap, limits = {}) {
 }
 
 export const OVERVIEW_NAVIGATION_DEFAULTS = Object.freeze({
-  minRadiusM: 35,
-  maxRadiusM: 900,
+  minRadiusM: 80,
+  maxRadiusM: 1_600,
   doubleFocusZoomFactor: 0.75,
   groundRayFallbackRadiusFactor: 2,
   doubleTapMaxDelayMs: 360,

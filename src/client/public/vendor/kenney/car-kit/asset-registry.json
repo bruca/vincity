@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-car-kit-3.1-fac7dacac5c7",
+  "kit": {
+    "name": "Car Kit",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/car-kit",
+    "pageDeclaredVersion": "3.1",
+    "pageDeclaredFileCount": 45,
+    "pageDeclaredCategory": "3D / Transport"
+  },
+  "source": {
+    "archiveUrl": "https://kenney.nl/media/pages/assets/car-kit/1a312ec241-1775131960/kenney_car-kit.zip",
+    "archiveBytes": 4814237,
+    "archiveSha256": "fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4",
+    "archiveGlbCount": 50,
+    "archiveLicenseDeclaredVersion": "3.1",
+    "archiveLicenseCreationTime": "02-04-2026 14:03",
+    "pageArchiveCountComparison": "mismatch-recorded",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 696,
+      "sha256": "c33b7f6453d134deae7b1b8493717d9ccfa754c25ab97f6de89b88f8fda19b00",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 722,
+    "sha256": "d0f09f78dbb2c070247d466b0e5eeeef2bdf2768b05d99a37ba9e2c03cdbd0d4"
+  },
+  "usage": {
+    "role": "cosmetic-local-car-and-ambient-traffic-templates",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "The selected cars may visually replace the generated local car and dress bounded deterministic ambient traffic; they cannot establish a real traffic observation, collision, vehicle ownership, navigation, or shared-world authority."
+  },
+  "assets": [
+    {
+      "id": "colormap",
+      "path": "models/Textures/colormap.png",
+      "sourceArchivePath": "Models/GLB format/Textures/colormap.png",
+      "kind": "shared-model-texture",
+      "semanticCategory": "car-kit-colormap",
+      "mediaType": "image/png",
+      "bytes": 12371,
+      "sha256": "f3622a03a20c6696065cae9cbe391351be873508af190c2ebd1d420c055787a5",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "rgba"
+      }
+    },
+    {
+      "id": "sedan",
+      "path": "models/sedan.glb",
+      "sourceArchivePath": "Models/GLB format/sedan.glb",
+      "kind": "local-player-car-template",
+      "semanticCategory": "compact-sedan",
+      "mediaType": "model/gltf-binary",
+      "bytes": 172216,
+      "sha256": "b532ea7d2c59f7f6b22b138cf1955218a2c1898f1cea932af4d3fd563c3959b7",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.299999976158142],
+        "max": [0.75, 1.299999976158142, 1.2499999761581422]
+      }
+    },
+    {
+      "id": "taxi",
+      "path": "models/taxi.glb",
+      "sourceArchivePath": "Models/GLB format/taxi.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "generic-taxi",
+      "mediaType": "model/gltf-binary",
+      "bytes": 175608,
+      "sha256": "3803539718ffd3b84b515dbce8ed6b489f1ff5be58edb1903d2c5db5c584bdc7",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.3999998807907104],
+        "max": [0.75, 1.4999999046325683, 1.3499998807907105]
+      }
+    },
+    {
+      "id": "hatchback-sports",
+      "path": "models/hatchback-sports.glb",
+      "sourceArchivePath": "Models/GLB format/hatchback-sports.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "sport-hatchback",
+      "mediaType": "model/gltf-binary",
+      "bytes": 197804,
+      "sha256": "bd5c9d4c3b4bdd254a66b8426563a68b1487ae7a5076df3a2488e6ffed7be64f",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6499999761581421, -1.1920928966180355e-8, -1.4500000715255736
+        ],
+        "max": [0.6499999761581421, 1.099999988079071, 1.4000000715255738]
+      }
+    }
+  ]
+}

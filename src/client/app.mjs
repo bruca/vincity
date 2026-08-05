@@ -18,33 +18,18 @@ import {
   recoverControlSettings,
   remapControlBinding,
 } from "./controlSettings.mjs";
+import { cleanupRetiredCreatorData } from "./retiredCreatorDataCleanup.mjs";
 import {
-  CREATOR_CONTRIBUTION_LIMITS,
-  createCreatorContributionApi,
-  createCreatorContributionRequest,
-  createCreatorDraftId,
-  createIndexedDbCreatorDraftStore,
-  createLocalCreatorDraft,
-  fitCreatorImageDimensions,
-  validateCreatorSourceImage,
-} from "./creatorContributions.mjs";
-import {
-  buildingPreviewSample,
-  createBuildingPreviewSet,
-} from "./creatorBuildingSamples.mjs";
+  resolveBrowserCacheStartupAction,
+  selectVincityApplicationCacheNames,
+  selectVincityServiceWorkerRegistrations,
+} from "./developmentBrowserCachePolicy.mjs";
 import {
   isCuratorReviewMode,
-  isDevelopmentWorldSelectionEnabled,
-  resolveDevelopmentWorldSelection,
-} from "./developmentWorldSelection.mjs";
+  resolveWorldSelection,
+} from "./worldSelection.mjs";
 
 const status = document.querySelector("#status");
-const developmentWorldSelector = document.querySelector(
-  "#development-world-selector",
-);
-const developmentWorldSelect = document.querySelector(
-  "#development-world-select",
-);
 const worldContainer = document.querySelector("#world");
 const worldCanvas = document.querySelector("#world-canvas");
 const worldSummary = document.querySelector("#world-summary");
@@ -62,13 +47,17 @@ const vehicleControlKey = document.querySelector("#vehicle-control-key");
 const resetControlKey = document.querySelector("#reset-control-key");
 const resetPlayerButton = document.querySelector("#reset-player-button");
 const vehicleTouchControls = document.querySelector("#vehicle-touch-controls");
-const vehicleTouchButtons = [
-  ...document.querySelectorAll("[data-vehicle-control]"),
+const overviewMovementControls = document.querySelector(
+  "#overview-movement-controls",
+);
+const touchMovementButtons = [
+  ...document.querySelectorAll("[data-touch-movement]"),
 ];
 const vehicleTouchEnterExit = document.querySelector(
   "#vehicle-touch-enter-exit",
 );
 const vehicleTouchEnterExitLabel = vehicleTouchEnterExit.querySelector("small");
+const locatePlayerButton = document.querySelector("#locate-player-button");
 const offlinePackButton = document.querySelector("#offline-pack-button");
 const offlinePackStatus = document.querySelector("#offline-pack-status");
 const controlsButton = document.querySelector("#controls-button");
@@ -77,25 +66,6 @@ const closeControlsButton = document.querySelector("#close-controls-button");
 const resetControlsButton = document.querySelector("#reset-controls-button");
 const controlsList = document.querySelector("#controls-list");
 const controlsStatus = document.querySelector("#controls-status");
-const creatorButton = document.querySelector("#creator-button");
-const creatorDialog = document.querySelector("#creator-dialog");
-const closeCreatorButton = document.querySelector("#close-creator-button");
-const creatorForm = document.querySelector("#creator-form");
-const creatorTargetName = document.querySelector("#creator-target-name");
-const creatorTargetDetail = document.querySelector("#creator-target-detail");
-const creatorImage = document.querySelector("#creator-image");
-const creatorImageStatus = document.querySelector("#creator-image-status");
-const creatorRightsConfirmation = document.querySelector(
-  "#creator-rights-confirmation",
-);
-const creatorGenerateButton = document.querySelector(
-  "#creator-generate-button",
-);
-const creatorRetryButton = document.querySelector("#creator-retry-button");
-const creatorStatus = document.querySelector("#creator-status");
-const creatorSamples = document.querySelector("#creator-samples");
-const creatorSampleList = document.querySelector("#creator-sample-list");
-const creatorSampleStatus = document.querySelector("#creator-sample-status");
 const curatorPreviewButton = document.querySelector("#curator-preview-button");
 const curatorPreviewDialog = document.querySelector("#curator-preview-dialog");
 const curatorPreviewClose = document.querySelector("#curator-preview-close");
@@ -104,11 +74,12 @@ const curatorPreviewDetail = document.querySelector("#curator-preview-detail");
 const curatorPreviewAction = document.querySelector("#curator-preview-action");
 const curatorPreviewClear = document.querySelector("#curator-preview-clear");
 const curatorPreviewStatus = document.querySelector("#curator-preview-status");
-const developmentWorldSelectionEnabled = isDevelopmentWorldSelectionEnabled(
-  import.meta.env.MODE,
-);
 const curatorReviewMode = isCuratorReviewMode(import.meta.env.MODE);
-const activeWorldSelection = resolveDevelopmentWorldSelection({
+const browserCacheStartupAction = resolveBrowserCacheStartupAction({
+  isViteDevelopment: import.meta.env.DEV,
+  isCuratorReview: curatorReviewMode,
+});
+const activeWorldSelection = resolveWorldSelection({
   mode: import.meta.env.MODE,
   url: window.location.href,
 });
@@ -133,21 +104,12 @@ let realmStatus = "Starting the Solo Realm…";
 let world;
 let controls;
 let pendingControlAction = null;
-let selectedCreatorTarget = null;
-let creatorDraftStore = null;
-let preparedCreatorPhoto = null;
-let creatorPreviewSet = null;
-let creatorSubmissionPending = false;
 let selectedCuratorFeatureId = null;
-let activeDisplayedReleaseId = null;
 let activeWorldPackKey = null;
 let refreshOfflinePackMetadata = async () => {};
 const activeVehicleTouchPointers = new Map();
 
 const CONTROL_STORAGE_KEY = "vincity.controls.v1";
-const creatorApi = createCreatorContributionApi({
-  fetchImpl: (...args) => fetch(...args),
-});
 const CONTROL_LABELS = Object.freeze({
   forward: "Move forward / accelerate",
   "reverse-brake": "Reverse / brake",
@@ -163,13 +125,6 @@ const VEHICLE_LABELS = Object.freeze({
   car: "Compact car",
   bus: "City bus",
 });
-const VEHICLE_TOUCH_ACTIONS = Object.freeze({
-  left: "turn-left",
-  forward: "forward",
-  "brake-reverse": "reverse-brake",
-  right: "turn-right",
-});
-
 function persistControls() {
   if (curatorReviewMode) return false;
   try {
@@ -183,7 +138,7 @@ function persistControls() {
 function loadControls() {
   if (curatorReviewMode) {
     controls = { ...DEFAULT_CONTROL_SETTINGS };
-    for (const button of vehicleTouchButtons) delete button.dataset.active;
+    for (const button of touchMovementButtons) delete button.dataset.active;
     return;
   }
   let stored = null;
@@ -238,7 +193,10 @@ function updateControlHints() {
   const primary = (action) => displayCode(controls.bindings[action][0]);
   vehicleControlKey.textContent = primary("enter-exit-vehicle");
   resetControlKey.textContent = primary("reset");
-  movementHelp.textContent = `${primary("forward")}/${primary("reverse-brake")} move · Shift + ${primary("forward")} run · ${primary("turn-left")}/${primary("turn-right")} turn · drag to look`;
+  movementHelp.textContent = `${primary("forward")}/${primary("reverse-brake")} move · Shift + ${primary("forward")} run · ${primary("turn-left")}/${primary("turn-right")} turn · tap open ground to run there · drag to look`;
+  if (!curatorReviewMode) {
+    overviewHelp.textContent = `${primary("forward")}/${primary("reverse-brake")} move · Shift + ${primary("forward")} run · ${primary("turn-left")}/${primary("turn-right")} turn · tap open ground to run there · swipe to pan · pinch or scroll to zoom · double-click to focus`;
+  }
 }
 
 function configureControlSettings() {
@@ -302,7 +260,7 @@ function configureControlSettings() {
     if (
       !gameState ||
       controlsDialog.open ||
-      creatorDialog.open ||
+      buildingInfoDialog.open ||
       editableTarget(event.target)
     ) {
       return;
@@ -338,9 +296,8 @@ function touchActionStillPressed(action) {
 }
 
 function syncVehicleTouchButtonState(action) {
-  for (const button of vehicleTouchButtons) {
-    const mapped = VEHICLE_TOUCH_ACTIONS[button.dataset.vehicleControl];
-    if (mapped !== action) continue;
+  for (const button of touchMovementButtons) {
+    if (button.dataset.touchMovement !== action) continue;
     if (touchActionStillPressed(action)) button.dataset.active = "true";
     else delete button.dataset.active;
   }
@@ -365,12 +322,12 @@ function releaseVehicleTouchPointer(pointerId) {
 function clearVehicleTouchInput() {
   const pointerIds = [...activeVehicleTouchPointers.keys()];
   for (const pointerId of pointerIds) releaseVehicleTouchPointer(pointerId);
-  for (const button of vehicleTouchButtons) delete button.dataset.active;
+  for (const button of touchMovementButtons) delete button.dataset.active;
 }
 
 function configureVehicleTouchControls() {
-  for (const button of vehicleTouchButtons) {
-    const action = VEHICLE_TOUCH_ACTIONS[button.dataset.vehicleControl];
+  for (const button of touchMovementButtons) {
+    const action = button.dataset.touchMovement;
     if (!action) continue;
     button.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -402,7 +359,6 @@ function configureVehicleTouchControls() {
 }
 
 function registerOfflineShell() {
-  if (curatorReviewMode) return;
   if (!("serviceWorker" in navigator)) return;
   window.addEventListener(
     "load",
@@ -415,26 +371,70 @@ function registerOfflineShell() {
   );
 }
 
+async function clearDevelopmentBrowserCaches() {
+  worldContainer.dataset.developmentCacheState = "clearing";
+  let registrationCount = 0;
+  let cacheCount = 0;
+  const failures = [];
+
+  if ("serviceWorker" in navigator) {
+    try {
+      const registrations = selectVincityServiceWorkerRegistrations(
+        await navigator.serviceWorker.getRegistrations(),
+        window.location.href,
+      );
+      const results = await Promise.allSettled(
+        registrations.map((registration) => registration.unregister()),
+      );
+      registrationCount = registrations.length;
+      if (results.some((result) => result.status === "rejected")) {
+        failures.push("service-worker unregister");
+      }
+    } catch {
+      failures.push("service-worker discovery");
+    }
+  }
+
+  if ("caches" in window) {
+    try {
+      const cacheNames = selectVincityApplicationCacheNames(
+        await window.caches.keys(),
+      );
+      const results = await Promise.allSettled(
+        cacheNames.map((cacheName) => window.caches.delete(cacheName)),
+      );
+      cacheCount = cacheNames.length;
+      if (results.some((result) => result.status === "rejected")) {
+        failures.push("application-cache deletion");
+      }
+    } catch {
+      failures.push("application-cache discovery");
+    }
+  }
+
+  worldContainer.dataset.developmentCacheRegistrationCount =
+    String(registrationCount);
+  worldContainer.dataset.developmentCacheEntryCount = String(cacheCount);
+  worldContainer.dataset.developmentCacheState =
+    failures.length === 0 ? "cleared" : "error";
+  if (failures.length > 0) {
+    console.warn(
+      `Vincity could not complete development cache cleanup: ${failures.join(
+        ", ",
+      )}.`,
+    );
+  }
+}
+
 function enforceCuratorReviewBoundaries() {
   if (!curatorReviewMode) return;
   offlinePackButton.hidden = true;
   offlinePackButton.disabled = true;
   offlinePackStatus.hidden = true;
-  creatorButton.hidden = true;
-  creatorButton.disabled = true;
-  developmentWorldSelector.hidden = true;
+  buildingInfoButton.hidden = true;
+  buildingInfoButton.disabled = true;
   overviewHelp.textContent =
-    "Click the candidate building or open the inspector · pinch or scroll to zoom · double-click to focus";
-}
-
-function configureDevelopmentWorldSelection() {
-  if (!developmentWorldSelectionEnabled) return;
-  developmentWorldSelect.value = activeWorldSelection.key;
-  developmentWorldSelector.hidden = false;
-  if (activeWorldSelection.temporary) {
-    offlinePackButton.textContent =
-      "Download selected preview for offline inspection";
-  }
+    "Click a building or place sign for details · pinch or scroll to zoom · the whole city expands as you zoom in · double-click to focus";
 }
 
 function configureOfflinePack() {
@@ -499,547 +499,6 @@ function configureOfflinePack() {
       offlinePackButton.disabled = false;
     }
   });
-}
-
-function renderCreatorStatus(message, state = "idle") {
-  creatorStatus.dataset.status = state;
-  creatorStatus.textContent = message;
-}
-
-function renderCreatorSampleStatus(message, state = "idle") {
-  creatorSampleStatus.dataset.status = state;
-  creatorSampleStatus.textContent = message;
-}
-
-function encodeCanvasBlob(canvas, mediaType, quality) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error("This browser could not re-encode the photo."));
-      },
-      mediaType,
-      quality,
-    );
-  });
-}
-
-function photoColor(canvas) {
-  const sampler = document.createElement("canvas");
-  sampler.width = 12;
-  sampler.height = 12;
-  const context = sampler.getContext("2d", { alpha: false });
-  if (!context) return "#277D75";
-  context.drawImage(canvas, 0, 0, sampler.width, sampler.height);
-  const pixels = context.getImageData(0, 0, sampler.width, sampler.height).data;
-  let red = 0;
-  let green = 0;
-  let blue = 0;
-  let count = 0;
-  for (let offset = 0; offset < pixels.length; offset += 4) {
-    const brightness = pixels[offset] + pixels[offset + 1] + pixels[offset + 2];
-    if (brightness < 48 || brightness > 735) continue;
-    red += pixels[offset];
-    green += pixels[offset + 1];
-    blue += pixels[offset + 2];
-    count += 1;
-  }
-  if (count === 0) return "#277D75";
-  return `#${[red, green, blue]
-    .map((value) =>
-      Math.round(value / count)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`.toUpperCase();
-}
-
-async function sha256Blob(blob) {
-  const digest = await window.crypto.subtle.digest(
-    "SHA-256",
-    await blob.arrayBuffer(),
-  );
-  return `sha256:${[...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("")}`;
-}
-
-async function prepareBuildingPhoto(file) {
-  validateCreatorSourceImage(file);
-  if (
-    typeof window.createImageBitmap !== "function" ||
-    typeof document.createElement("canvas").toBlob !== "function"
-  ) {
-    throw new Error("This browser cannot safely remove photo metadata.");
-  }
-  let bitmap;
-  try {
-    bitmap = await window.createImageBitmap(file, {
-      imageOrientation: "from-image",
-    });
-  } catch {
-    throw new Error(
-      "The photo could not be read. Try another JPEG, PNG, or WebP.",
-    );
-  }
-  try {
-    const fitted = fitCreatorImageDimensions(bitmap.width, bitmap.height);
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context)
-      throw new Error("This browser cannot prepare the photo safely.");
-    const attempts = [
-      { scale: 1, quality: 0.86 },
-      { scale: 1, quality: 0.7 },
-      { scale: 0.8, quality: 0.68 },
-      { scale: 0.64, quality: 0.62 },
-    ];
-    for (const attempt of attempts) {
-      const widthPx = Math.max(1, Math.round(fitted.widthPx * attempt.scale));
-      const heightPx = Math.max(1, Math.round(fitted.heightPx * attempt.scale));
-      canvas.width = widthPx;
-      canvas.height = heightPx;
-      context.fillStyle = "#F4F1E8";
-      context.fillRect(0, 0, widthPx, heightPx);
-      context.drawImage(bitmap, 0, 0, widthPx, heightPx);
-      const blob = await encodeCanvasBlob(
-        canvas,
-        "image/webp",
-        attempt.quality,
-      );
-      if (
-        blob.type === "image/webp" &&
-        blob.size > 0 &&
-        blob.size <= CREATOR_CONTRIBUTION_LIMITS.maxUploadImageBytes
-      ) {
-        return Object.freeze({
-          image: Object.freeze({
-            blob,
-            mediaType: blob.type,
-            bytes: blob.size,
-            widthPx,
-            heightPx,
-          }),
-          sourceColor: photoColor(canvas),
-          sourceImageSha256: await sha256Blob(blob),
-        });
-      }
-    }
-  } finally {
-    bitmap.close?.();
-  }
-  throw new Error("The photo is still too large after safe re-encoding.");
-}
-
-function buildingDisplayName(descriptor) {
-  for (const candidate of [
-    descriptor?.name,
-    descriptor?.name?.text,
-    descriptor?.nameEn,
-    descriptor?.nameEn?.text,
-  ]) {
-    if (typeof candidate === "string" && candidate.trim()) {
-      return candidate.trim().normalize("NFC");
-    }
-  }
-  return "Unnamed mock building";
-}
-
-function englishMetric(value, maximumFractionDigits = 1) {
-  return new Intl.NumberFormat("en", { maximumFractionDigits }).format(value);
-}
-
-function buildingTargetDescription(descriptor) {
-  const massing = descriptor?.mockProfile?.massing;
-  const details = [];
-  if (descriptor?.kind === "place") {
-    details.push(
-      `${buildingDisplayName(descriptor)} is a sourced map observation inside this host building. The mockup covers the mapped building envelope, not a verified storefront or logo.`,
-    );
-  }
-  if (
-    massing &&
-    [
-      massing.footprintAreaM2,
-      massing.eastWestSpanM,
-      massing.northSouthSpanM,
-      massing.heightM,
-    ].every(Number.isFinite)
-  ) {
-    details.push(
-      `${englishMetric(massing.footprintAreaM2)} m² footprint · ${englishMetric(massing.eastWestSpanM)} × ${englishMetric(massing.northSouthSpanM)} m · ${englishMetric(massing.heightM)} m high.`,
-    );
-  }
-  details.push(
-    "Position, footprint, height, mapped names, and ownership never change.",
-  );
-  return details.join(" ");
-}
-
-function normalizeBuildingSelection(descriptor) {
-  if (
-    !descriptor ||
-    descriptor.targetKind !== "building" ||
-    typeof descriptor.targetFeatureId !== "string" ||
-    !activeDisplayedReleaseId
-  ) {
-    return null;
-  }
-  return Object.freeze({
-    worldReleaseId: activeDisplayedReleaseId,
-    featureId: descriptor.targetFeatureId,
-    displayFeatureId: descriptor.featureId,
-    name: buildingDisplayName(descriptor),
-    descriptor,
-  });
-}
-
-function resetBuildingSamples({ clearWorld = true } = {}) {
-  preparedCreatorPhoto = null;
-  creatorPreviewSet = null;
-  creatorSubmissionPending = false;
-  creatorSamples.hidden = true;
-  creatorSampleList.replaceChildren();
-  renderCreatorSampleStatus("");
-  if (clearWorld) world?.clearBuildingSample();
-}
-
-function updateCreatorGenerateButton() {
-  creatorGenerateButton.disabled =
-    !selectedCreatorTarget ||
-    !creatorImage.files?.[0] ||
-    !creatorRightsConfirmation.checked ||
-    creatorSubmissionPending;
-}
-
-function openBuildingCreator(descriptor = null) {
-  const selection = normalizeBuildingSelection(descriptor);
-  if (selection) {
-    const changed =
-      selectedCreatorTarget?.featureId !== selection.featureId ||
-      selectedCreatorTarget?.displayFeatureId !== selection.displayFeatureId;
-    selectedCreatorTarget = selection;
-    creatorTargetName.textContent =
-      selection.descriptor.kind === "place"
-        ? `${selection.name} · mapped place observation`
-        : selection.name;
-    creatorTargetName.lang = selection.descriptor.name ? "vi-VN" : "en";
-    creatorTargetDetail.textContent = buildingTargetDescription(
-      selection.descriptor,
-    );
-    if (changed) {
-      creatorForm.reset();
-      creatorImageStatus.textContent = "";
-      resetBuildingSamples();
-      renderCreatorStatus(
-        "Upload one exterior photo. Nothing has been uploaded yet.",
-      );
-    }
-  } else if (!selectedCreatorTarget) {
-    creatorTargetName.textContent = "No building selected";
-    creatorTargetName.lang = "en";
-    creatorTargetDetail.textContent =
-      "Close this panel and click a building or a visible place sign.";
-  }
-  updateCreatorGenerateButton();
-  if (!creatorDialog.open) creatorDialog.show();
-}
-
-function creatorContributionForSample(sample) {
-  return createCreatorContributionRequest({
-    assetKind: "building",
-    target: {
-      worldReleaseId: selectedCreatorTarget.worldReleaseId,
-      featureId: selectedCreatorTarget.featureId,
-    },
-    style: sample.style,
-    palette: sample.palette,
-    publicCredit: false,
-    displayName: null,
-    rightsBasis: "uploader-owned",
-    portraitSubject: null,
-    attestations: {
-      adultSubjectConsent: false,
-      noMinorsDepicted: true,
-      noOtherRecognizablePeople: true,
-      capturedFromPublicPlace: true,
-      uploaderOwnsOrControlsPhoto: true,
-      generatorUseAllowed: true,
-      projectUseAllowed: true,
-      noPropertyOwnershipClaim: true,
-    },
-  });
-}
-
-function setSampleButtonsDisabled(disabled) {
-  for (const button of creatorSampleList.querySelectorAll("button")) {
-    button.disabled = disabled;
-  }
-}
-
-async function updateBuildingDraftCount() {
-  if (!creatorDraftStore) {
-    creatorRetryButton.hidden = true;
-    return 0;
-  }
-  const drafts = await creatorDraftStore.list();
-  creatorRetryButton.hidden = drafts.length === 0;
-  creatorRetryButton.textContent = `Retry saved upload (${drafts.length})`;
-  return drafts.length;
-}
-
-async function saveBuildingDraft(contribution, image, remoteContributionId) {
-  if (!creatorDraftStore) {
-    throw new Error(
-      "The service is unavailable and this browser cannot store the sanitized photo in IndexedDB.",
-    );
-  }
-  const nowMs = Date.now();
-  const record = createLocalCreatorDraft({
-    id: createCreatorDraftId({ nowMs, cryptoImpl: window.crypto }),
-    createdAt: new Date(nowMs).toISOString(),
-    remoteContributionId,
-    contribution,
-    image,
-  });
-  await creatorDraftStore.put(record);
-  await updateBuildingDraftCount();
-  return record;
-}
-
-async function chooseBuildingSample(sample) {
-  if (!creatorRightsConfirmation.checked) {
-    renderCreatorSampleStatus(
-      "Confirm the photo rights and safety statement before choosing a mockup.",
-      "error",
-    );
-    return;
-  }
-  if (
-    creatorSubmissionPending ||
-    !selectedCreatorTarget ||
-    !preparedCreatorPhoto ||
-    !buildingPreviewSample(creatorPreviewSet, sample.sampleId)
-  ) {
-    return;
-  }
-  creatorSubmissionPending = true;
-  setSampleButtonsDisabled(true);
-  creatorGenerateButton.disabled = true;
-  try {
-    changeMode("overview");
-    world.focusBuilding(selectedCreatorTarget.featureId);
-    world.previewBuildingSample(selectedCreatorTarget.featureId, sample);
-    for (const button of creatorSampleList.querySelectorAll("button")) {
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.sampleId === sample.sampleId),
-      );
-    }
-    renderCreatorSampleStatus(
-      `${sample.label} is now visible in your Solo Realm. Saving the selected proposal…`,
-      "working",
-    );
-    const contribution = creatorContributionForSample(sample);
-    try {
-      const submitted = await creatorApi.submit(
-        contribution,
-        preparedCreatorPhoto.image,
-      );
-      renderCreatorSampleStatus(
-        `${sample.label} is applied locally. Proposal ${submitted.contributionId} is queued for review; this procedural preview is not an approved or published asset.`,
-        "submitted",
-      );
-    } catch (error) {
-      if (!error?.fallbackAllowed) throw error;
-      await saveBuildingDraft(
-        contribution,
-        preparedCreatorPhoto.image,
-        error.remoteContributionId || null,
-      );
-      renderCreatorSampleStatus(
-        `${sample.label} is applied only in this Solo Realm. The sanitized photo and proposal are saved in IndexedDB on this device and have not reached the server.`,
-        "saved-local",
-      );
-    }
-  } catch (error) {
-    creatorSubmissionPending = false;
-    setSampleButtonsDisabled(false);
-    updateCreatorGenerateButton();
-    renderCreatorSampleStatus(
-      error.message || "The selected mockup could not be applied.",
-      "error",
-    );
-  }
-}
-
-function sampleCard(sample) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "creator-sample-card";
-  button.dataset.sampleId = sample.sampleId;
-  button.setAttribute("aria-pressed", "false");
-  button.setAttribute("aria-label", `Use ${sample.label} 3D mockup`);
-
-  const preview = document.createElement("span");
-  preview.className = `creator-sample-thumbnail creator-sample-thumbnail--${sample.variantId}`;
-  preview.setAttribute("aria-hidden", "true");
-  preview.style.setProperty("--sample-primary", sample.palette.primary);
-  preview.style.setProperty("--sample-secondary", sample.palette.secondary);
-  preview.style.setProperty("--sample-accent", sample.palette.accent);
-  const facade = document.createElement("i");
-  preview.append(facade);
-
-  const name = document.createElement("strong");
-  name.textContent = sample.label;
-  const description = document.createElement("span");
-  description.textContent = sample.description;
-  const action = document.createElement("em");
-  action.textContent = "Use this 3D style";
-  button.append(preview, name, description, action);
-  button.addEventListener("click", () => chooseBuildingSample(sample));
-  return button;
-}
-
-async function generateBuildingSamples(event) {
-  event.preventDefault();
-  if (!selectedCreatorTarget) {
-    renderCreatorStatus(
-      "Click a building or mapped place sign first.",
-      "error",
-    );
-    return;
-  }
-  const source = creatorImage.files?.[0];
-  if (!source || !creatorRightsConfirmation.checked) {
-    renderCreatorStatus(
-      "Choose a photo and confirm the rights statement.",
-      "error",
-    );
-    return;
-  }
-  creatorGenerateButton.disabled = true;
-  creatorImage.disabled = true;
-  creatorRightsConfirmation.disabled = true;
-  try {
-    creatorImageStatus.textContent =
-      "Removing metadata and resizing on this device…";
-    preparedCreatorPhoto = await prepareBuildingPhoto(source);
-    creatorImageStatus.textContent = `Sanitized photo: ${preparedCreatorPhoto.image.widthPx} × ${preparedCreatorPhoto.image.heightPx} px · ${(preparedCreatorPhoto.image.bytes / (1024 * 1024)).toFixed(1)} MiB.`;
-    creatorPreviewSet = createBuildingPreviewSet({
-      target: {
-        worldReleaseId: selectedCreatorTarget.worldReleaseId,
-        featureId: selectedCreatorTarget.featureId,
-      },
-      sourceImageSha256: preparedCreatorPhoto.sourceImageSha256,
-      sourceColor: preparedCreatorPhoto.sourceColor,
-    });
-    creatorSampleList.replaceChildren(
-      ...creatorPreviewSet.samples.map(sampleCard),
-    );
-    creatorSamples.hidden = false;
-    renderCreatorStatus(
-      "Three local 3D mockups are ready. Choose one below.",
-      "ready",
-    );
-    renderCreatorSampleStatus(
-      "Choose a card to preview that style on the selected building and save one proposal.",
-    );
-    creatorSamples.scrollIntoView({ behavior: "auto", block: "nearest" });
-  } catch (error) {
-    preparedCreatorPhoto = null;
-    creatorPreviewSet = null;
-    renderCreatorStatus(
-      error.message || "The photo could not be prepared.",
-      "error",
-    );
-  } finally {
-    creatorImage.disabled = false;
-    creatorRightsConfirmation.disabled = false;
-    updateCreatorGenerateButton();
-  }
-}
-
-async function retryBuildingDrafts() {
-  if (!creatorDraftStore) return;
-  creatorRetryButton.disabled = true;
-  try {
-    const drafts = await creatorDraftStore.list();
-    let submitted = 0;
-    for (const draft of drafts) {
-      try {
-        await creatorApi.submit(
-          draft.contribution,
-          draft.image,
-          draft.remoteContributionId,
-        );
-      } catch (error) {
-        if (error?.fallbackAllowed) {
-          renderCreatorStatus(
-            `The service is still unavailable. ${submitted} sent; ${drafts.length - submitted} remain only on this device.`,
-            "saved-local",
-          );
-          return;
-        }
-        throw error;
-      }
-      await creatorDraftStore.delete(draft.id);
-      submitted += 1;
-    }
-    await updateBuildingDraftCount();
-    renderCreatorStatus(
-      `${submitted} saved proposal${submitted === 1 ? "" : "s"} sent for review.`,
-      "submitted",
-    );
-  } catch (error) {
-    renderCreatorStatus(
-      error.message || "Saved uploads could not be retried.",
-      "error",
-    );
-  } finally {
-    creatorRetryButton.disabled = false;
-    await updateBuildingDraftCount().catch(() => {});
-  }
-}
-
-function configureBuildingCreator() {
-  if ("indexedDB" in window) {
-    try {
-      creatorDraftStore = createIndexedDbCreatorDraftStore(window.indexedDB);
-      updateBuildingDraftCount().catch(() => {
-        creatorDraftStore = null;
-        creatorRetryButton.hidden = true;
-      });
-    } catch {
-      creatorDraftStore = null;
-    }
-  }
-  creatorButton.addEventListener("click", () => openBuildingCreator());
-  closeCreatorButton.addEventListener("click", () => creatorDialog.close());
-  creatorDialog.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") creatorDialog.close();
-  });
-  creatorDialog.addEventListener("close", () => {
-    worldCanvas.focus({ preventScroll: true });
-  });
-  creatorImage.addEventListener("change", () => {
-    resetBuildingSamples();
-    creatorImageStatus.textContent = creatorImage.files?.[0]
-      ? "Photo selected. It will be re-encoded on this device before use."
-      : "";
-    renderCreatorStatus(
-      creatorImage.files?.[0]
-        ? "Confirm the rights statement, then create three mockups."
-        : "Choose a photo to begin. Nothing has been uploaded yet.",
-    );
-    updateCreatorGenerateButton();
-  });
-  creatorRightsConfirmation.addEventListener(
-    "change",
-    updateCreatorGenerateButton,
-  );
-  creatorForm.addEventListener("submit", generateBuildingSamples);
-  creatorRetryButton.addEventListener("click", retryBuildingDrafts);
 }
 
 function renderCuratorPreviewStatus(message, state = "idle") {
@@ -1169,6 +628,7 @@ function updateExplorationUi(mode) {
     navigator.maxTouchPoints > 0 ||
     window.matchMedia?.("(pointer: coarse)").matches === true;
   vehicleTouchControls.hidden = mode !== "street" || !touchCapable;
+  overviewMovementControls.hidden = mode !== "overview" || !touchCapable;
   if (mode !== "street") clearVehicleTouchInput();
 }
 
@@ -1256,12 +716,19 @@ function changeMode(mode) {
   updateButtons(mode);
   updateExplorationUi(mode);
   world?.setMode(mode);
-  if (mode === "street") worldCanvas.focus({ preventScroll: true });
+  worldCanvas.focus({ preventScroll: true });
   scheduleSave();
 }
 
+function locatePlayer() {
+  if (!gameState || !world) return;
+  if (gameState.view.mode !== "overview") changeMode("overview");
+  world.focusPlayer();
+  worldCanvas.focus({ preventScroll: true });
+}
+
 function scheduleSave() {
-  if (curatorReviewMode || activeWorldSelection.temporary || !persistence) {
+  if (curatorReviewMode || !persistence) {
     return;
   }
   window.clearTimeout(saveTimer);
@@ -1274,7 +741,7 @@ function scheduleSave() {
   }, 250);
 }
 
-function createTemporaryWorldState() {
+function createCuratorWorldState() {
   const state = createSoloState();
   return {
     ...state,
@@ -1291,11 +758,10 @@ function createTemporaryWorldState() {
 }
 
 async function start() {
-  if (activeWorldSelection.temporary) {
-    gameState = createTemporaryWorldState();
-    realmStatus = curatorReviewMode
-      ? "Local curator review: no Solo save, upload, offline pack, approval, or publication is enabled. Map data © OpenStreetMap contributors."
-      : "Development inspection: this temporary world state is not saved or published. Map data © OpenStreetMap contributors.";
+  if (curatorReviewMode) {
+    gameState = createCuratorWorldState();
+    realmStatus =
+      "Local curator review: no Solo save, upload, offline pack, approval, or publication is enabled. Map data © OpenStreetMap contributors.";
   } else {
     if (!persistence) {
       throw new Error("Solo persistence is unavailable in this client mode.");
@@ -1311,7 +777,9 @@ async function start() {
         "Connected realm save. Map data © OpenStreetMap contributors.";
     } else if (persistence.mode === "local") {
       realmStatus =
-        "Solo Realm: progress saves in this browser. Map data © OpenStreetMap contributors.";
+        persistence.recoveryStatus === "migrated"
+          ? "Solo Realm: the retired v1 save was migrated safely to v2; location, vehicles, and claims were reset. Map data © OpenStreetMap contributors."
+          : "Solo Realm: progress saves in this browser. Map data © OpenStreetMap contributors.";
     }
   }
   renderStatus();
@@ -1328,6 +796,7 @@ async function start() {
       expectedReleaseId: activeWorldSelection.releaseId,
       expectedPackId: activeWorldSelection.packId,
       enableCuratorVisualPreview: curatorReviewMode,
+      enableAssetSelection: curatorReviewMode,
       initialCheckpoint: gameState.player.checkpoint,
       initialVehicleFleetCheckpoint:
         gameState.player.vehicleFleetCheckpoint || null,
@@ -1341,21 +810,17 @@ async function start() {
       },
       onPlayerLocation: renderPlayerLocation,
       onTransportChange: renderTransport,
-      onAssetSelected: curatorReviewMode
-        ? openCuratorInspector
-        : openBuildingCreator,
+      onAssetSelected: openCuratorInspector,
       onStatus: (message) => renderStatus(message),
     });
-    activeDisplayedReleaseId = world.manifest.releaseId;
     activeWorldPackKey = `${world.manifest.releaseId}:${world.manifest.packId}`;
     worldContainer.dataset.worldReleaseId = world.manifest.releaseId;
     worldContainer.dataset.worldPackId = world.manifest.packId;
     worldContainer.dataset.worldSelection = activeWorldSelection.key;
-    worldContainer.dataset.worldPersistence = activeWorldSelection.temporary
-      ? "temporary"
+    worldContainer.dataset.worldPersistence = curatorReviewMode
+      ? "curator-session"
       : "realm-save";
     if (!curatorReviewMode) {
-      creatorButton.disabled = false;
       await refreshOfflinePackMetadata();
     }
     activateCuratorInspector();
@@ -1364,9 +829,7 @@ async function start() {
     worldContainer.dataset.worldState = "ready";
     const readyLabel = curatorReviewMode
       ? "Curator-review downtown + northwest pack ready"
-      : activeWorldSelection.temporary
-        ? "Generated downtown + northwest preview ready"
-        : "Generated downtown pack ready";
+      : "Nha Trang v2 miniature city ready";
     renderStatus(
       `${readyLabel}: ${world.summary.buildings} buildings, ${world.summary.roads.length} named roads.`,
     );
@@ -1379,6 +842,11 @@ async function start() {
 
   overviewButton.addEventListener("click", () => changeMode("overview"));
   streetButton.addEventListener("click", () => changeMode("street"));
+  locatePlayerButton.addEventListener("click", locatePlayer);
+  locatePlayerButton.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    locatePlayer();
+  });
   resetPlayerButton.addEventListener("click", () => {
     world?.resetPlayer();
     worldCanvas.focus({ preventScroll: true });
@@ -1389,12 +857,21 @@ async function start() {
   });
 }
 
+void cleanupRetiredCreatorData();
 enforceCuratorReviewBoundaries();
 if (!curatorReviewMode) configureOfflinePack();
-configureDevelopmentWorldSelection();
 configureControlSettings();
-if (!curatorReviewMode) configureBuildingCreator();
 configureCuratorInspector();
 configureVehicleTouchControls();
-start();
-registerOfflineShell();
+
+async function launchApplication() {
+  if (browserCacheStartupAction === "clear-development") {
+    await clearDevelopmentBrowserCaches();
+  }
+  start();
+  if (browserCacheStartupAction === "register-offline-shell") {
+    registerOfflineShell();
+  }
+}
+
+void launchApplication();

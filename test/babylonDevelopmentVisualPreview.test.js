@@ -319,6 +319,7 @@ test("explicit development preview verifies evidence before decoding one GLB", a
   const container = fakeContainer();
   const calls = [];
   const changes = [];
+  const presentationRoot = { name: "compact-city-root" };
   const preview = createBabylonDevelopmentVisualPreview({
     scene: {},
     manifest: input.manifest,
@@ -342,6 +343,7 @@ test("explicit development preview verifies evidence before decoding one GLB", a
       return container;
     },
     onChange: (snapshot) => changes.push(snapshot.state),
+    presentationRoot,
   });
 
   assert.equal(preview.getSnapshot().state, "empty");
@@ -360,6 +362,7 @@ test("explicit development preview verifies evidence before decoding one GLB", a
     "decode",
   ]);
   assert.deepEqual(container.rootNodes[0].position, { x: 6, y: 2, z: 8 });
+  assert.equal(container.rootNodes[0].parent, presentationRoot);
   assert.equal(container.materials[0].zOffset, -1);
   assert.equal(container.materials[0].zOffsetUnits, -1);
   assert.equal(container.materials[0].disableDepthWrite, undefined);

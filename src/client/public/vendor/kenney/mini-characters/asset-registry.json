@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-mini-characters-1.0-9e1d48e6d7b8",
+  "kit": {
+    "name": "Mini Characters",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/mini-characters",
+    "pageDeclaredVersion": "1.0",
+    "pageDeclaredFileCount": 25,
+    "pageDeclaredCategory": "3D Mini with animation"
+  },
+  "source": {
+    "archiveUrl": "https://kenney.nl/media/pages/assets/mini-characters/bfc7e272b4-1774770718/kenney_mini-characters.zip",
+    "archiveBytes": 2403059,
+    "archiveSha256": "9e1d48e6d7b8479ebbe84df71eb5bd8e1b3f0da546dea641890dccc8a02d0999",
+    "archiveGlbCount": 26,
+    "archiveLicenseDeclaredVersion": "1.0",
+    "archiveLicenseCreationTime": "17-07-2024 11:31",
+    "pageArchiveCountComparison": "mismatch-recorded",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 718,
+      "sha256": "28358ae5accc85b572eb42507956afc8beae05acb4648bb9026a5714d421b785",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1227,
+    "sha256": "58e5aef30156e06f4ab57bdae75064d6ad0f273c8981ff72bf71e5416df7c43c"
+  },
+  "usage": {
+    "role": "cosmetic-local-player-character-variants",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "A selected variant may represent the local player visually; it cannot establish identity, consent, collision, inventory, or shared-world authority."
+  },
+  "assets": [
+    {
+      "id": "colormap",
+      "path": "models/Textures/colormap.png",
+      "sourceArchivePath": "Models/GLB format/Textures/colormap.png",
+      "kind": "shared-model-texture",
+      "semanticCategory": "mini-characters-colormap",
+      "mediaType": "image/png",
+      "bytes": 8706,
+      "sha256": "0d4947d34ff32acf4a359c7f22ca784e057e7e72f622170a9a77b6fc88fdb70e",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    },
+    {
+      "id": "variant-a",
+      "path": "models/character-female-a.glb",
+      "sourceArchivePath": "Models/GLB format/character-female-a.glb",
+      "kind": "animated-player-character-template",
+      "semanticCategory": "player-variant-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 273448,
+      "sha256": "8cfcff43460da8b421f2a7fdfb43ec177321cad2746db9497cbf128d5806e2a8",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.5493935346603394, 1.043081283569336e-7, -0.29189151525497437
+        ],
+        "max": [0.5493935346603394, 0.7755283713340759, 0.20763878524303436]
+      }
+    },
+    {
+      "id": "variant-b",
+      "path": "models/character-male-a.glb",
+      "sourceArchivePath": "Models/GLB format/character-male-a.glb",
+      "kind": "animated-player-character-template",
+      "semanticCategory": "player-variant-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 246916,
+      "sha256": "77572792bfe2773b715b8cd8e18644b52b3e1f155fe10450254b50f9c364382a",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.3835841417312622, 1.043081283569336e-7, -0.17236123979091644
+        ],
+        "max": [0.3835841417312622, 0.6713249683380127, 0.1676386147737503]
+      }
+    }
+  ]
+}

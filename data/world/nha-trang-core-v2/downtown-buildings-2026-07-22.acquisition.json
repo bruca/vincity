@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "dataset": "Overture Buildings",
+  "datasetRelease": "2026-07-22.0",
+  "featureType": "building",
+  "bounds": {
+    "crs": "EPSG:4326",
+    "values": [109.1927, 12.239, 109.199, 12.2441]
+  },
+  "tool": {
+    "name": "overturemaps",
+    "version": "1.0.1",
+    "license": "MIT",
+    "homepage": "https://github.com/OvertureMaps/overturemaps-py"
+  },
+  "command": "overturemaps download --bbox=109.1927,12.239,109.199,12.2441 -f geojson --type=building --output=download.geojson",
+  "toolState": {
+    "lastRelease": "2026-07-22.0",
+    "lastRun": "2026-08-05T03:11:45.920206Z",
+    "theme": "buildings",
+    "type": "building"
+  },
+  "result": {
+    "features": 394,
+    "bytes": 202863,
+    "sha256": "2442d76ee489e623c0436e4c06acf29b3e495e6d49d412f19903f8357f755a28"
+  },
+  "licenceReview": {
+    "themeLicense": "ODbL-1.0",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation",
+    "upstreamDatasetsObserved": {
+      "Google Open Buildings": 172,
+      "Microsoft ML Buildings": 156,
+      "OpenStreetMap": 66
+    },
+    "notes": "Counts are source-record occurrences; Overture may merge attributes and geometry from more than one compatible open source. The theme licence and per-feature sources are retained."
+  }
+}

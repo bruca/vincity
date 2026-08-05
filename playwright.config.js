@@ -2,8 +2,11 @@ const { defineConfig, devices } = require("@playwright/test");
 
 module.exports = defineConfig({
   testDir: "./test/e2e",
-  fullyParallel: true,
-  workers: 4,
+  // Each page owns a Babylon WebGL context and several multi-megabyte world
+  // artifacts. Serial execution avoids GPU-context and local-I/O contention
+  // being mistaken for product regressions on free/low-resource CI runners.
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "html" : "list",

@@ -3,13 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import {
-  CREATOR_CONTRIBUTION_MAX_IMAGE_BYTES,
-  CREATOR_IMAGE_MEDIA_TYPES,
-} from "../game/creatorContribution.mjs";
 import { createSoloState, validateSoloState } from "../game/soloRealm.mjs";
 import { NHA_TRANG_CORE_RELEASE } from "../world/releases/nhaTrangCore.mjs";
-import { createCreatorContributionService } from "./creatorContributionService.mjs";
 import { createMemoryStateStore } from "./stateStore.mjs";
 
 const SESSION_COOKIE = "vincity_session";
@@ -44,18 +39,24 @@ function defaultStaticRoot() {
 
 export function createApp({
   store = createMemoryStateStore(),
-  creatorContributionService = createCreatorContributionService(),
   sessionIdFactory = randomUUID,
   staticRoot = defaultStaticRoot(),
   production = process.env.NODE_ENV === "production",
 } = {}) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "64kb", strict: true }));
-  const creatorImageBody = express.raw({
-    type: CREATOR_IMAGE_MEDIA_TYPES,
-    limit: CREATOR_CONTRIBUTION_MAX_IMAGE_BYTES,
+
+  app.use("/api/v1/creator-contributions", (_request, response) => {
+    response.set("Cache-Control", "no-store");
+    sendError(
+      response,
+      410,
+      "creator_contributions_retired",
+      "Photo contribution uploads are no longer accepted.",
+    );
   });
+
+  app.use(express.json({ limit: "64kb", strict: true }));
 
   function sessionFor(request, response) {
     const candidate = parseCookies(request.headers.cookie)[SESSION_COOKIE];
@@ -127,132 +128,6 @@ export function createApp({
     store.set(sessionId, request.body.state);
     response.json({ state: store.get(sessionId) });
   });
-
-  function sendCreatorResult(response, result, successStatus) {
-    response.set("Cache-Control", "private, no-store");
-    if (!result.ok) {
-      sendError(
-        response,
-        result.httpStatus,
-        result.error.code,
-        result.error.message,
-      );
-      return;
-    }
-    response.status(successStatus).json({ contribution: result.contribution });
-  }
-
-  app.post("/api/v1/creator-contributions", (request, response) => {
-    if (!request.is("application/json")) {
-      sendError(
-        response,
-        415,
-        "unsupported_media_type",
-        "Use application/json.",
-      );
-      return;
-    }
-    const sessionId = sessionFor(request, response);
-    sendCreatorResult(
-      response,
-      creatorContributionService.create(sessionId, request.body),
-      201,
-    );
-  });
-
-  app.put(
-    "/api/v1/creator-contributions/:contributionId/source-image",
-    creatorImageBody,
-    (request, response) => {
-      const mediaType = request
-        .get("content-type")
-        ?.split(";", 1)[0]
-        .trim()
-        .toLowerCase();
-      if (!mediaType || !CREATOR_IMAGE_MEDIA_TYPES.includes(mediaType)) {
-        sendError(
-          response,
-          415,
-          "unsupported_creator_image_type",
-          "Use a JPEG, PNG, or WebP source image.",
-        );
-        return;
-      }
-      const sessionId = sessionFor(request, response);
-      sendCreatorResult(
-        response,
-        creatorContributionService.attachSourceImage(
-          sessionId,
-          request.params.contributionId,
-          mediaType,
-          request.body,
-        ),
-        200,
-      );
-    },
-  );
-
-  app.post(
-    "/api/v1/creator-contributions/:contributionId/submit",
-    (request, response) => {
-      if (!request.is("application/json")) {
-        sendError(
-          response,
-          415,
-          "unsupported_media_type",
-          "Use application/json.",
-        );
-        return;
-      }
-      const sessionId = sessionFor(request, response);
-      sendCreatorResult(
-        response,
-        creatorContributionService.submit(
-          sessionId,
-          request.params.contributionId,
-          request.body,
-        ),
-        202,
-      );
-    },
-  );
-
-  app.get(
-    "/api/v1/creator-contributions/:contributionId",
-    (request, response) => {
-      const sessionId = sessionFor(request, response);
-      sendCreatorResult(
-        response,
-        creatorContributionService.get(
-          sessionId,
-          request.params.contributionId,
-        ),
-        200,
-      );
-    },
-  );
-
-  app.delete(
-    "/api/v1/creator-contributions/:contributionId",
-    (request, response) => {
-      const sessionId = sessionFor(request, response);
-      const result = creatorContributionService.delete(
-        sessionId,
-        request.params.contributionId,
-      );
-      response.set("Cache-Control", "private, no-store");
-      if (!result.ok) {
-        sendError(
-          response,
-          result.httpStatus,
-          result.error.code,
-          result.error.message,
-        );
-        return;
-      }
-      response.status(204).end();
-    },
-  );
 
   app.use("/api", (_request, response) => {
     sendError(response, 404, "api_not_found", "API route not found.");

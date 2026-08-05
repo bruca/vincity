@@ -12,11 +12,11 @@ does not imply that a developer's operating system, browser, hardware,
 electricity, internet connection, or a future public multiplayer deployment has
 zero cost.
 
-The 2026-08-02 lockfile audit covers all 193 npm packages:
+The 2026-08-04 lockfile audit covers all 194 npm packages:
 
 | Scope            | Packages | Reviewed licenses                                                              |
 | ---------------- | -------: | ------------------------------------------------------------------------------ |
-| Runtime          |       72 | Apache-2.0, BSD-3-Clause, ISC, MIT                                             |
+| Runtime          |       73 | Apache-2.0, BSD-3-Clause, ISC, MIT                                             |
 | Development only |      121 | 0BSD, Apache-2.0, BlueOak-1.0.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MPL-2.0 |
 
 Runtime dependencies currently use permissive licenses. MPL-2.0 is approved
@@ -85,14 +85,15 @@ There are no required hosted services in the software policy.
   are optional hosted conveniences with provider limits and terms. The local
   npm commands remain the source of truth. CodeQL is separately disabled unless
   `VINCITY_CODEQL_ENABLED=true`.
-- `npm run world:street-imagery` optionally makes bounded requests to the
-  hosted KartaView API and CDN. It requires no paid API key, is not used by
-  `npm run world:build`, the browser, Solo play, or release publication, and
-  writes only private pending candidates. KartaView imagery and derived-asset
-  obligations are governed by CC BY-SA 4.0 and the recorded source terms, not
-  by the repository's MIT software licence. Panoramax is the preferred future
-  self-hosted imagery platform, but it is not a current dependency and has no
-  claimed downtown Nha Trang coverage.
+- Public Overpass is used only for occasional bounded pilot acquisition; it is
+  not a runtime dependency or bulk-production backend. Repeatable expansion
+  targets registered Geofabrik OSM extracts, and an Overture Buildings bbox may
+  be queried from its public AWS/Azure GeoParquet release after tool and data
+  review. These data services require no paid API, but their availability and
+  ODbL obligations remain separate from software licensing.
+- The historical `npm run world:street-imagery` KartaView experiment is not on
+  the supported build or roadmap path. It remains optional, private, and
+  governed by CC BY-SA 4.0 if an operator explicitly runs it.
 - AWS, Azure, and Google Cloud entries in the operations guide are portable
   deployment examples, not promises of free hosting. Multiplayer needs funded
   durable storage and compute before launch.
@@ -104,8 +105,11 @@ cannot become necessary for Solo Realm play or deterministic world publication.
 ## Data, assets, and AI models
 
 Software approval does not approve data, fonts, textures, model checkpoints,
-training corpora, or generated output. OpenStreetMap and each future source keep
-their own data-license and attribution records. Every model candidate requires
-separate reviews for code, weights, dependencies, inputs, outputs, privacy,
-compute cost, and redistribution. See the [data source policy](data-sources.md)
-and [tool/model evaluation](tooling-evaluation.md).
+training corpora, or generated output. OpenStreetMap, Overture, Geofabrik, and
+each future source keep their own data-license and attribution records. Kenney
+city kits are eligible only as exact-version CC0 art components recorded in an
+asset registry; the Godot starter's MIT code is not adopted into the JavaScript
+runtime. Every model candidate requires separate reviews for code, weights,
+dependencies, inputs, outputs, privacy, compute cost, and redistribution. See
+the [data source policy](data-sources.md) and
+[tool/model evaluation](tooling-evaluation.md).

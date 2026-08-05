@@ -277,9 +277,21 @@ async function loadWorldPack(jobArgument = defaultWorldJobPath) {
     maxBytes: MAX_WORLD_SOURCE_BYTES,
     expectedBytes: job.source.bytes,
   });
+  const buildingSourcePath = job.buildingSource
+    ? resolveReleaseFile(releaseRoot, job.buildingSource.path, {
+        code: "unsafe_street_imagery_world_source",
+        message:
+          "The checked street-imagery building source must be a plain file inside its release.",
+        maxBytes: MAX_WORLD_SOURCE_BYTES,
+        expectedBytes: job.buildingSource.bytes,
+      })
+    : null;
   return buildWorldPack({
     job,
     sourceBytes: fs.readFileSync(sourcePath),
+    buildingSourceBytes: buildingSourcePath
+      ? fs.readFileSync(buildingSourcePath)
+      : null,
   });
 }
 

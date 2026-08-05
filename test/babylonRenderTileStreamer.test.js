@@ -163,6 +163,7 @@ test("Babylon tile streamer bounds concurrency, deduplicates, and positions root
   let active = 0;
   let maximumActive = 0;
   const changes = [];
+  const presentationRoot = { name: "compact-city-root" };
   const products = [
     selected("tile-a", 0),
     selected("tile-b", 1),
@@ -189,6 +190,8 @@ test("Babylon tile streamer bounds concurrency, deduplicates, and positions root
       containers.set(product.residencyKey, container);
       return container;
     },
+    configureContainer: (container) => container.calls.push("configure"),
+    presentationRoot,
   });
 
   const firstUpdate = streamer.setDesiredProducts(products);
@@ -212,7 +215,39 @@ test("Babylon tile streamer bounds concurrency, deduplicates, and positions root
     containers.get(products[1].residencyKey).rootNodes[0].position,
     { x: 129, y: 0, z: 66 },
   );
-  assert.deepEqual(containers.get(products[1].residencyKey).calls, ["add"]);
+  assert.equal(
+    containers.get(products[1].residencyKey).rootNodes[0].parent,
+    presentationRoot,
+  );
+  assert.deepEqual(containers.get(products[1].residencyKey).calls, [
+    "configure",
+    "add",
+  ]);
+  streamer.dispose();
+  assert.equal(
+    containers.get(products[1].residencyKey).rootNodes[0].parent,
+    null,
+  );
+});
+
+test("a render-tile presentation failure disposes the untrusted container", async () => {
+  const product = selected("tile-style-failure", 0);
+  const container = fakeContainer("style-failure");
+  const streamer = createBabylonRenderTileStreamer({
+    scene: {},
+    manifest,
+    manifestUrl: "manifest.json",
+    fetchArtifact: async () => new ArrayBuffer(1),
+    loadContainer: async () => container,
+    configureContainer: async () => {
+      throw new Error("presentation rejected");
+    },
+  });
+
+  const snapshot = await streamer.setDesiredProducts([product]);
+  assert.equal(snapshot.state, "error");
+  assert.match(snapshot.lastError.message, /presentation rejected/);
+  assert.deepEqual(container.calls, ["remove", "dispose"]);
 });
 
 test("failed and stale loads retain the current visible geometry", async () => {
@@ -351,6 +386,16 @@ test("streamer rejects invalid ports, products, duplicates, and residency overfl
         maxConcurrent: 0,
       }),
     /positive safe integer/,
+  );
+  assert.throws(
+    () =>
+      createBabylonRenderTileStreamer({
+        scene: {},
+        manifest,
+        manifestUrl: "manifest.json",
+        configureContainer: true,
+      }),
+    /ports are invalid/,
   );
 
   const streamer = createBabylonRenderTileStreamer({

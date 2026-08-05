@@ -66,7 +66,7 @@ function polygonMesh(scene, name, points, topY, depth, meshMaterial) {
   return mesh;
 }
 
-function highlightLines(scene, featureId, points, heightM) {
+function highlightLines(scene, featureId, points, heightM, presentationRoot) {
   const lower = points.map(({ x, z }) => new Vector3(x, 0.08, z));
   const upper = points.map(({ x, z }) => new Vector3(x, heightM + 0.08, z));
   const close = (values) => [...values, values[0]];
@@ -84,6 +84,7 @@ function highlightLines(scene, featureId, points, heightM) {
   mesh.alpha = 0.95;
   mesh.isPickable = false;
   mesh.renderingGroupId = 2;
+  if (presentationRoot) mesh.parent = presentationRoot;
   return mesh;
 }
 
@@ -142,7 +143,7 @@ function validateSample(sample) {
   );
 }
 
-function createSampleVisual(scene, feature, sample) {
+function createSampleVisual(scene, feature, sample, presentationRoot) {
   const points = polygonPoints(feature);
   const heightM = buildingHeight(feature);
   if (!points || heightM === null || !validateSample(sample)) {
@@ -239,6 +240,9 @@ function createSampleVisual(scene, feature, sample) {
   if (grid) meshes.push(grid);
   for (const mesh of meshes) mesh.renderingGroupId = 1;
   if (grid) grid.renderingGroupId = 2;
+  if (presentationRoot) {
+    for (const mesh of meshes) mesh.parent = presentationRoot;
+  }
 
   return {
     dispose() {
@@ -252,8 +256,16 @@ function createSampleVisual(scene, feature, sample) {
  * Presentation-only overlay for local Creator samples. Canonical tile meshes,
  * collisions, semantic geometry, and published world data are never mutated.
  */
-export function createBabylonBuildingSamplePreview({ scene, semantic }) {
-  if (!scene || !Array.isArray(semantic?.features)) {
+export function createBabylonBuildingSamplePreview({
+  scene,
+  semantic,
+  presentationRoot = null,
+}) {
+  if (
+    !scene ||
+    !Array.isArray(semantic?.features) ||
+    (presentationRoot !== null && typeof presentationRoot !== "object")
+  ) {
     throw new TypeError(
       "A Babylon scene and semantic feature list are required.",
     );
@@ -287,7 +299,13 @@ export function createBabylonBuildingSamplePreview({ scene, semantic }) {
     visual = null;
     activeSampleId = null;
     selectedFeatureId = featureId;
-    highlight = highlightLines(scene, featureId, points, heightM);
+    highlight = highlightLines(
+      scene,
+      featureId,
+      points,
+      heightM,
+      presentationRoot,
+    );
     return snapshot();
   }
 
@@ -299,7 +317,12 @@ export function createBabylonBuildingSamplePreview({ scene, semantic }) {
         throw new TypeError("The selected building sample does not exist.");
       }
       selectFeature(featureId);
-      const nextVisual = createSampleVisual(scene, feature, sample);
+      const nextVisual = createSampleVisual(
+        scene,
+        feature,
+        sample,
+        presentationRoot,
+      );
       visual?.dispose();
       visual = nextVisual;
       activeSampleId = sample.sampleId;

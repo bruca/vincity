@@ -468,9 +468,10 @@ function stateSnapshot(config, input, enabled, highlighted) {
   });
 }
 
-function createVehicleVisual(scene, config, onDispose) {
+function createVehicleVisual(scene, config, onDispose, presentationRoot) {
   const spec = BABYLON_VEHICLE_VISUAL_SPECS[config.kind];
   const context = createContext(scene, config);
+  if (presentationRoot) context.root.parent = presentationRoot;
   const materials = createMaterials(context, config.variant);
   const wheels =
     config.kind === "scooter"
@@ -585,8 +586,17 @@ function createVehicleVisual(scene, config, onDispose) {
  * Babylon-only adapter that owns procedural presentation nodes for a fleet.
  * It does not decide vehicle authority, entry eligibility, movement, or saving.
  */
-export function createBabylonVehicleVisualFactory(scene) {
+export function createBabylonVehicleVisualFactory(
+  scene,
+  { presentationRoot = null } = {},
+) {
   validateFactoryInput(scene);
+  if (presentationRoot !== null && typeof presentationRoot !== "object") {
+    fail(
+      "invalid_vehicle_visual_parent",
+      "Vehicle presentation root must be a Babylon node.",
+    );
+  }
   const visuals = new Map();
   let disposed = false;
   const assertActive = () => {
@@ -610,9 +620,14 @@ export function createBabylonVehicleVisualFactory(scene) {
           "Each vehicle visual instance requires a unique vehicle ID.",
         );
       }
-      const visual = createVehicleVisual(scene, config, (vehicleId) => {
-        visuals.delete(vehicleId);
-      });
+      const visual = createVehicleVisual(
+        scene,
+        config,
+        (vehicleId) => {
+          visuals.delete(vehicleId);
+        },
+        presentationRoot,
+      );
       visuals.set(config.vehicleId, visual);
       return visual;
     },

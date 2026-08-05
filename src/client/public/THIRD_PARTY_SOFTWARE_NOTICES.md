@@ -23,6 +23,96 @@ Development-only dependencies use reviewed free/open-source licenses. Optional
 hosted automation, including the metered OpenAI issue-to-PR adapter, is disabled
 by default and is not part of the required game path.
 
+## Kenney Starter Kit City Builder assets
+
+Vincity includes the 15 glTF Binary models and shared colour-map texture listed
+in the adjacent `vendor/kenney/starter-kit-city-builder/asset-registry.json`.
+They come from Kenney's
+[Starter Kit City Builder](https://github.com/KenneyNL/Starter-Kit-City-Builder)
+at commit `4535092b740b378b700efd9df9e27a631815b84a` (tree
+`528433a6580c8f48c9a1fcd7ddcae251a6f75c00`) and are licensed under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Attribution is
+not required by CC0; Vincity retains this credit and the pinned upstream README
+to make the assets' origin and licence auditable.
+
+The upstream Godot starter code is MIT-licensed, but Vincity does not vendor or
+execute that code, its scenes, resources, or sample map. The retained upstream
+`LICENSE.md` is provenance and notice material only. The CC0 models are
+non-authoritative cosmetic templates: they provide no Nha Trang geographic
+truth or collision and never replace source-derived roads, footprints,
+dimensions, names, navigation, or gameplay rules.
+
+## Kenney City Kit expansion assets
+
+Vincity also includes bounded subsets of two art-only packs downloaded from
+Kenney's official asset site on 2026-08-04:
+
+- [City Kit (Commercial) 2.1](https://kenney.nl/assets/city-kit-commercial):
+  nine selected GLB building models and their shared colour-map texture from
+  the 4,096,974-byte official archive whose SHA-256 is
+  `f8b09b081c2bb88bcc126e2dec1cb40fd0dad7e7e591b6c26aaefe96fb35276b`;
+- [City Kit (Industrial) 1.0](https://kenney.nl/assets/city-kit-industrial):
+  seven selected GLB building models and their shared colour-map texture from
+  the 3,805,564-byte official archive whose SHA-256 is
+  `99a09ff148056678c0c3b7977ad9dbce55d2f243e06fbfc7c28642accef4dd9e`.
+
+Both official pages and both retained `LICENSE.txt` files identify the assets
+as [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), including
+commercial use. Exact local bytes, native bounds, dependencies, source archive
+paths, licence evidence, and the full archive GLB catalogues are recorded in
+the adjacent `vendor/kenney/city-kit-commercial/asset-registry.json` and
+`vendor/kenney/city-kit-industrial/asset-registry.json` files. The ZIP
+archives, previews, sample scenes, alternate formats, and unselected assets are
+not included.
+
+These expansion models are generic, renderer-only candidates for large or
+source-semantically industrial overview envelopes. They are not evidence of a
+real building's use or appearance and provide no geographic truth, labels,
+collision, navigation, dimensions, ownership, or place identity.
+
+## Additional Kenney miniature-city assets
+
+Vincity includes these further bounded subsets from official Kenney archives
+downloaded on 2026-08-04:
+
+- [City Kit (Suburban) 2.0](https://kenney.nl/assets/city-kit-suburban): six
+  complete building GLBs and one shared colour-map texture;
+- [City Kit (Roads) 2.0](https://kenney.nl/assets/city-kit-roads): eight road
+  or street-furniture GLBs and one shared colour-map texture;
+- [Car Kit 3.1](https://kenney.nl/assets/car-kit): the sedan, taxi, and sports
+  hatchback GLBs plus their shared colour-map texture from the exact
+  4,814,237-byte archive whose SHA-256 is
+  `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4`;
+- [Modular Buildings 2.1](https://kenney.nl/assets/modular-buildings): seven
+  complete sample-building GLBs and one shared colour-map texture;
+- [Retro Urban Kit 2.0](https://kenney.nl/assets/retro-urban-kit): fourteen
+  façade modules and eleven referenced textures; and
+- [Nature Kit](https://kenney.nl/assets/nature-kit): two self-contained palm
+  GLBs. The official page reports version 1.0, while the exact archive licence
+  reports 2.1; Vincity retains both observations rather than guessing; and
+- [Skyboxes 1.0](https://kenney.nl/assets/skyboxes): one original 4096×2048
+  daylight equirectangular PNG from the exact 4,972,122-byte archive whose
+  SHA-256 is
+  `ff339713105fe1b777ecafa0b66094e8fb1431cfcf88df761b9ad015aadf4028`;
+- [Cube Pets 2.0](https://kenney.nl/assets/cube-pets): animated dog and cat
+  GLBs plus their shared colour-map texture; and
+- [Mini Characters 1.0](https://kenney.nl/assets/mini-characters): two
+  animated character-variant GLBs plus their shared colour-map texture. The
+  page reports 25 files while the exact archive contains 26 GLBs; both
+  observations are retained.
+
+Each retained `LICENSE.txt` identifies its pack as
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The adjacent
+per-pack `asset-registry.json` and `UPSTREAM_README.md` files record the exact
+archive URL, byte count, SHA-256, upstream path, local digest, dependencies,
+bounds, and permitted cosmetic role. The complete evidence table is in
+`docs/kenney-asset-packs.md`. These assets remain renderer-only and cannot
+invent or alter geographic features. In particular, Nature palms require a
+source-derived green space near sourced Trần Phú geometry, and Roads Kit
+tiles do not replace Nha Trang's canonical road centerlines.
+The Skyboxes panorama is likewise cosmetic and does not report real weather,
+time, visibility, climate, or geography.
+
 ## Babylon.js NOTICE
 
 Babylon.js

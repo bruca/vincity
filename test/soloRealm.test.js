@@ -74,7 +74,7 @@ test("solo state validation covers structure, coordinates, and boundary values",
 
   const structuralMutations = [
     (state) => {
-      state.schemaVersion = 3;
+      state.schemaVersion = 4;
     },
     (state) => {
       state.realm = "shared";
@@ -290,7 +290,7 @@ test("solo realm checkpoints a parked or ridden vehicle fleet consistently", asy
   );
 });
 
-test("solo realm migrates version-one scooter saves to a safe walking fleet state", async () => {
+test("solo realm migrates retired v1 saves across the release boundary", async () => {
   const { createSoloState, migrateSoloState, validateSoloState } =
     await import("../src/game/soloRealm.mjs");
   const { NHA_TRANG_CORE_RELEASE } =
@@ -327,13 +327,16 @@ test("solo realm migrates version-one scooter saves to a safe walking fleet stat
     claimedParcelIds: ["parcel-one"],
   };
   const migrated = migrateSoloState(legacy);
-  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.schemaVersion, 3);
   assert.equal(migrated.worldReleaseId, NHA_TRANG_CORE_RELEASE.id);
   assert.equal(migrated.player.transport, "walking");
   assert.equal(migrated.player.vehicleFleetCheckpoint, null);
   assert.equal("scooterCheckpoint" in migrated.player, false);
-  assert.deepEqual(migrated.claimedParcelIds, ["parcel-one"]);
-  assert.deepEqual(migrated.player.checkpoint, legacy.player.checkpoint);
+  assert.deepEqual(migrated.claimedParcelIds, []);
+  assert.equal(migrated.player.checkpoint, null);
+  assert.deepEqual(migrated.view.center, NHA_TRANG_CORE_RELEASE.center);
+  assert.equal(migrated.view.mode, "street");
+  assert.equal(migrated.view.zoom, 18);
   assert.equal(validateSoloState(migrated), true);
   assert.equal(migrateSoloState({ schemaVersion: 99 }), null);
 

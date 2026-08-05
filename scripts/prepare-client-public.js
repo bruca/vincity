@@ -12,8 +12,8 @@ const {
 const projectRoot = path.resolve(__dirname, "..");
 const generatedRoot = path.join(projectRoot, "data", "generated");
 const sourcePublicRoot = path.join(generatedRoot, "public");
-const sourcePackId = "nha-trang-downtown-preview";
-const sourceReleaseId = "nha-trang-core-v1";
+const sourcePackId = "nha-trang-downtown-northwest-preview";
+const sourceReleaseId = "nha-trang-core-v2";
 const clientPublicRoot = path.join(generatedRoot, "client", "public");
 const staticPublicRoot = path.join(projectRoot, "src", "client", "public");
 const ARTIFACT_PATH_PATTERN = /^objects\/([a-f0-9]{64})\.[a-z0-9.-]+$/;
@@ -77,7 +77,7 @@ function readExpectedManifest(packRoot) {
     manifest.artifacts.length === 0
   ) {
     throw new Error(
-      "The production client may package only the exact base v1 world without candidate visual content.",
+      "The production client may package only the exact current v2 world without candidate visual content.",
     );
   }
 
@@ -101,20 +101,20 @@ function readExpectedManifest(packRoot) {
       artifact.bytes <= 0 ||
       expectedFiles.has(artifact.url)
     ) {
-      throw new Error("The base v1 artifact catalogue is invalid.");
+      throw new Error("The current v2 artifact catalogue is invalid.");
     }
     artifactIds.add(artifact.id);
     const source = path.join(packRoot, artifact.url);
     const sourceInformation = fs.lstatSync(source);
     if (!sourceInformation.isFile() || sourceInformation.isSymbolicLink()) {
       throw new Error(
-        `The base v1 artifact ${artifact.id} is not a plain file.`,
+        `The current v2 artifact ${artifact.id} is not a plain file.`,
       );
     }
     const bytes = fs.readFileSync(source);
     if (bytes.length !== artifact.bytes || sha256(bytes) !== match[1]) {
       throw new Error(
-        `The base v1 artifact ${artifact.id} failed integrity verification.`,
+        `The current v2 artifact ${artifact.id} failed integrity verification.`,
       );
     }
     expectedFiles.add(artifact.url);
@@ -131,7 +131,7 @@ function readExpectedManifest(packRoot) {
     !fs.readFileSync(immutableManifest).equals(manifestBytes)
   ) {
     throw new Error(
-      "The base v1 immutable manifest does not match manifest.json.",
+      "The current v2 immutable manifest does not match manifest.json.",
     );
   }
   expectedFiles.add(immutableManifestPath);
@@ -144,7 +144,7 @@ function readExpectedManifest(packRoot) {
     actualFiles.some((filename, index) => filename !== allowedFiles[index])
   ) {
     throw new Error(
-      "The base v1 pack contains files outside its manifest closure.",
+      "The current v2 pack contains files outside its manifest closure.",
     );
   }
   return { manifest, verifiedFiles };

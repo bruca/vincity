@@ -62,6 +62,15 @@ function containingBuildingForPlace(features, placeFeatureId) {
   );
 }
 
+function sourceDescriptor(source = {}) {
+  return {
+    registrySourceId: source.registrySourceId || null,
+    featureId: source.featureId || null,
+    confidence: source.confidence || null,
+    pipeline: source.pipeline || null,
+  };
+}
+
 function descriptor(feature, features) {
   const properties = feature.properties || {};
   const placeAnchors = Array.isArray(feature.mockProfile?.placeAnchors)
@@ -75,7 +84,7 @@ function descriptor(feature, features) {
         : null;
   return frozenJson(
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       featureId: feature.id,
       kind: feature.kind,
       targetFeatureId: targetBuilding?.id || null,
@@ -86,11 +95,12 @@ function descriptor(feature, features) {
       category: properties.category || properties.building || null,
       placeAnchors: placeAnchors.map((anchor) => ({ ...anchor })),
       mockProfile: targetBuilding?.mockProfile || feature.mockProfile || null,
-      source: {
-        registrySourceId: feature.source?.registrySourceId || null,
-        featureId: feature.source?.featureId || null,
-        confidence: feature.source?.confidence || null,
-      },
+      visualProfile:
+        targetBuilding?.visualProfile || feature.visualProfile || null,
+      observationSource: sourceDescriptor(feature.source),
+      buildingMassingSource: sourceDescriptor(
+        targetBuilding?.source || feature.source,
+      ),
     },
     "world asset selection",
   );

@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const vm = require("node:vm");
 
 const WORKER_PATH = "src/client/public/sw.js";
@@ -280,8 +283,72 @@ test("production application modules remain content-versioned cache first", asyn
 });
 
 test("Vite shell collection includes emitted files and rejects unsafe paths", async () => {
-  const { collectOfflineShellUrls, worldPublicDirectoryForMode } =
-    await import("../vite.config.mjs");
+  const viteConfigModule = await import("../vite.config.mjs");
+  const {
+    BABYLON_DEVELOPMENT_ENTRYPOINTS,
+    CLIENT_JAVASCRIPT_CHUNK_TARGET_BYTES,
+    MAX_CLIENT_JAVASCRIPT_CHUNK_BYTES,
+    collectOfflineShellUrls,
+    findOversizedJavaScriptChunks,
+    worldPublicDirectoryForMode,
+  } = viteConfigModule;
+  const developmentConfig = viteConfigModule.default({
+    command: "build",
+    mode: "development-preview",
+  });
+  assert.equal(CLIENT_JAVASCRIPT_CHUNK_TARGET_BYTES, 440_000);
+  assert.equal(MAX_CLIENT_JAVASCRIPT_CHUNK_BYTES, 500_000);
+  assert.equal(
+    developmentConfig.build.rolldownOptions.output.strictExecutionOrder,
+    true,
+  );
+  assert.equal(
+    developmentConfig.build.rolldownOptions.output.codeSplitting.maxSize,
+    CLIENT_JAVASCRIPT_CHUNK_TARGET_BYTES,
+  );
+  assert.deepEqual(
+    developmentConfig.build.rolldownOptions.output.codeSplitting.groups.map(
+      ({ name, priority }) => ({ name, priority }),
+    ),
+    [
+      { name: "babylon-core", priority: 30 },
+      { name: "babylon-loaders", priority: 20 },
+      { name: "vincity-babylon-adapters", priority: 10 },
+    ],
+  );
+  assert.deepEqual(
+    findOversizedJavaScriptChunks(
+      {
+        "assets/small.js": {
+          type: "chunk",
+          fileName: "assets/small.js",
+          code: "x".repeat(20),
+        },
+        "assets/large.js": {
+          type: "chunk",
+          fileName: "assets/large.js",
+          code: "x".repeat(21),
+        },
+        "assets/large.js.map": {
+          type: "asset",
+          fileName: "assets/large.js.map",
+          source: "x".repeat(1_000),
+        },
+      },
+      20,
+    ),
+    [{ fileName: "assets/large.js", bytes: 21 }],
+  );
+  assert.equal(BABYLON_DEVELOPMENT_ENTRYPOINTS.length, 20);
+  assert.equal(new Set(BABYLON_DEVELOPMENT_ENTRYPOINTS).size, 20);
+  assert.equal(
+    BABYLON_DEVELOPMENT_ENTRYPOINTS.every(
+      (entrypoint) =>
+        entrypoint.startsWith("@babylonjs/core/") ||
+        entrypoint === "@babylonjs/loaders/glTF/index.js",
+    ),
+    true,
+  );
   assert.equal(
     worldPublicDirectoryForMode("production"),
     "data/generated/client/public",
@@ -295,13 +362,16 @@ test("Vite shell collection includes emitted files and rejects unsafe paths", as
     "data/generated/curator-preview/public",
   );
   assert.deepEqual(
-    collectOfflineShellUrls({
-      "index.html": {
-        file: "assets/index-abc.js",
-        css: ["assets/index-abc.css"],
-        assets: ["assets/logo-abc.png"],
+    collectOfflineShellUrls(
+      {
+        "index.html": {
+          file: "assets/index-abc.js",
+          css: ["assets/index-abc.css"],
+          assets: ["assets/logo-abc.png"],
+        },
       },
-    }),
+      ["vendor/kenney/example/asset-registry.json"],
+    ),
     [
       "./",
       "./THIRD_PARTY_SOFTWARE_LICENSES.md",
@@ -312,10 +382,98 @@ test("Vite shell collection includes emitted files and rejects unsafe paths", as
       "./assets/logo-abc.png",
       "./index.html",
       "./manifest.webmanifest",
+      "./vendor/kenney/example/asset-registry.json",
     ],
   );
   assert.throws(
     () => collectOfflineShellUrls({ entry: { file: "../secret.js" } }),
     /Unsafe Vite shell asset path/,
+  );
+});
+
+test("Vite offline shell discovers every registered Kenney pack and retained evidence", async () => {
+  const { collectKenneyOfflineShellEntries } =
+    await import("../vite.config.mjs");
+  const vendorRoot = path.resolve("src/client/public/vendor/kenney");
+  const packNames = fs
+    .readdirSync(vendorRoot, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        fs.existsSync(path.join(vendorRoot, entry.name, "asset-registry.json")),
+    )
+    .map((entry) => entry.name)
+    .sort();
+  const expectedPaths = new Set();
+
+  for (const packName of packNames) {
+    const registry = JSON.parse(
+      fs.readFileSync(
+        path.join(vendorRoot, packName, "asset-registry.json"),
+        "utf8",
+      ),
+    );
+    const prefix = `vendor/kenney/${packName}/`;
+    expectedPaths.add(`${prefix}asset-registry.json`);
+    for (const asset of registry.assets)
+      expectedPaths.add(`${prefix}${asset.path}`);
+
+    const rightsSections = [
+      registry.rights,
+      ...Object.values(registry.rights || {}),
+    ];
+    for (const section of rightsSections) {
+      if (section?.evidence?.path) {
+        expectedPaths.add(`${prefix}${section.evidence.path}`);
+      }
+      if (section?.licenseTextPath) {
+        expectedPaths.add(`${prefix}${section.licenseTextPath}`);
+      }
+    }
+    if (registry.documentation?.path) {
+      expectedPaths.add(`${prefix}${registry.documentation.path}`);
+    }
+  }
+
+  const result = await collectKenneyOfflineShellEntries(vendorRoot);
+
+  assert.equal(result.registryCount, packNames.length);
+  assert.deepEqual(result.paths, [...expectedPaths].sort());
+  assert.ok(result.totalBytes > 0);
+  assert.match(result.fingerprint, /^[a-f0-9]{64}$/);
+  for (const file of result.files) {
+    const bytes = fs.readFileSync(path.join("src/client/public", file.path));
+    assert.equal(file.bytes, bytes.length);
+    assert.equal(file.sha256, createHash("sha256").update(bytes).digest("hex"));
+  }
+});
+
+test("Vite Kenney discovery rejects traversal before reading a registered file", async (t) => {
+  const { collectKenneyOfflineShellEntries } =
+    await import("../vite.config.mjs");
+  const vendorRoot = fs.mkdtempSync(
+    path.join(os.tmpdir(), "vincity-kenney-shell-"),
+  );
+  t.after(() => fs.rmSync(vendorRoot, { force: true, recursive: true }));
+  const packRoot = path.join(vendorRoot, "unsafe-pack");
+  fs.mkdirSync(packRoot);
+  fs.writeFileSync(
+    path.join(packRoot, "asset-registry.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      registryId: "unsafe-pack-v1",
+      assets: [
+        {
+          path: "../outside.glb",
+          bytes: 1,
+          sha256: "a".repeat(64),
+        },
+      ],
+    }),
+  );
+
+  await assert.rejects(
+    collectKenneyOfflineShellEntries(vendorRoot),
+    /Unsafe unsafe-pack registered asset path/,
   );
 });

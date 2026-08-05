@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-starter-kit-city-builder-4535092b740b378b700efd9df9e27a631815b84a",
+  "kit": {
+    "name": "Starter Kit City Builder",
+    "creator": "Kenney"
+  },
+  "source": {
+    "repositoryUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder",
+    "revisionUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/tree/4535092b740b378b700efd9df9e27a631815b84a",
+    "commitSha": "4535092b740b378b700efd9df9e27a631815b84a",
+    "treeSha": "528433a6580c8f48c9a1fcd7ddcae251a6f75c00",
+    "acquiredOn": "2026-08-03"
+  },
+  "rights": {
+    "assets": {
+      "licenseId": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "evidence": {
+        "path": "UPSTREAM_README.md",
+        "bytes": 3353,
+        "sha256": "0d6f9a90d2177658b56c47d4cbc4d759b151f8c3a09b24586da450c969de697d",
+        "statement": "Assets included in this package (2D sprites, 3D models and sound effects) are [CC0 licensed](https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    "upstreamSoftware": {
+      "licenseId": "MIT",
+      "licenseTextPath": "LICENSE.md",
+      "licenseTextBytes": 1062,
+      "licenseTextSha256": "8e99e4045f71bb96d77a1765c815511c63c9f9185bfada2b8917e041ced00754",
+      "upstreamCodeIncluded": false,
+      "runtimeDependency": false,
+      "note": "The upstream Godot scripts, scenes, resources, and sample map are not vendored or executed by Vincity; LICENSE.md is retained only as upstream provenance and notice material."
+    }
+  },
+  "usage": {
+    "role": "cosmetic-presentation-templates",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "note": "These assets may decorate source-derived Nha Trang geometry. They do not define or alter roads, footprints, dimensions, names, navigation, collision, ownership, or other geographic facts."
+  },
+  "assets": [
+    {
+      "id": "building-garage",
+      "path": "models/building-garage.glb",
+      "kind": "building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 19204,
+      "sha256": "7373b558fc9b1e27e60b60ca1ce53000af7e132d7304eeb6d49b47528a3b6806",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.550000011920929, 0.5]
+      }
+    },
+    {
+      "id": "building-small-a",
+      "path": "models/building-small-a.glb",
+      "kind": "building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 39660,
+      "sha256": "22ce989013bd16b1732e81798e343cf85f947e92b6c93825b18131feded48e07",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.949999988079071, 0.5]
+      }
+    },
+    {
+      "id": "building-small-b",
+      "path": "models/building-small-b.glb",
+      "kind": "building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 49764,
+      "sha256": "0bc8459045975158524753d6b648ff77e5f91fe8c033bc4886930b6d55543a2b",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1.626499891281128, 0.5]
+      }
+    },
+    {
+      "id": "building-small-c",
+      "path": "models/building-small-c.glb",
+      "kind": "building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 70088,
+      "sha256": "3ea0f46fbed4e0acba7fda365cd968b3f23a6e02b9fee79dd54c99c42ffadf2f",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1.7500001192092896, 0.5]
+      }
+    },
+    {
+      "id": "building-small-d",
+      "path": "models/building-small-d.glb",
+      "kind": "building-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 39348,
+      "sha256": "0ab476fbd7956cea52e590a8e68e351ce2f6fc04df158aa3f5a76b7744bf37a0",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 1, 0.5499999523162842]
+      }
+    },
+    {
+      "id": "grass-trees-tall",
+      "path": "models/grass-trees-tall.glb",
+      "kind": "vegetation-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 47016,
+      "sha256": "d23e3b722453236bf6f4f8922b7bf64f81a7f3f804848a89c4b100ccbf13abef",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.571933925151825, 0.7596422433853149, 0.5061644315719604]
+      }
+    },
+    {
+      "id": "grass-trees",
+      "path": "models/grass-trees.glb",
+      "kind": "vegetation-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 38160,
+      "sha256": "cb06d03cc1c64ca7e7692c0aef3628d8e7cd4afee69093025f9ddd668653a4ce",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.6359213590621948, 0.5]
+      }
+    },
+    {
+      "id": "grass",
+      "path": "models/grass.glb",
+      "kind": "surface-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 4604,
+      "sha256": "3e3ec91132ad8519967aa2e4c0bedbab2aeed39b5714d66068bb75648ae73a52",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.06000000238418579, 0.5]
+      }
+    },
+    {
+      "id": "pavement-fountain",
+      "path": "models/pavement-fountain.glb",
+      "kind": "decoration-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 14076,
+      "sha256": "ea2996089e90a79ba13d764106d374486bb8137666cf1cdbaebd1927ef365185",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.5360000133514404, 0.5]
+      }
+    },
+    {
+      "id": "pavement",
+      "path": "models/pavement.glb",
+      "kind": "surface-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3620,
+      "sha256": "60152776325d436761a13eb0c2ec9368b393bc82cf754b63cab810d79639ade9",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.06000000238418579, 0.5]
+      }
+    },
+    {
+      "id": "road-corner",
+      "path": "models/road-corner.glb",
+      "kind": "road-grid-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 11096,
+      "sha256": "85aec60d66c5084bb658274a1468139a5def1e9e9575c01286ed6c2069916789",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.06000000238418579, 0.5]
+      }
+    },
+    {
+      "id": "road-intersection",
+      "path": "models/road-intersection.glb",
+      "kind": "road-grid-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 13140,
+      "sha256": "0212ffe9945b933535503372855c54dee20d54ddfc07e1c72963e67558a14183",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, -3.2829633841927194e-16, -0.5],
+        "max": [0.5, 0.05000000074505806, 0.5]
+      }
+    },
+    {
+      "id": "road-split",
+      "path": "models/road-split.glb",
+      "kind": "road-grid-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 9400,
+      "sha256": "31bf582953db8315edfade4ba49d81145a78bda9757b6442dc417e14cc84b5ff",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, -4.1171510768019082e-16, -0.5],
+        "max": [0.5, 0.05000000074505806, 0.5]
+      }
+    },
+    {
+      "id": "road-straight-lightposts",
+      "path": "models/road-straight-lightposts.glb",
+      "kind": "road-grid-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 18216,
+      "sha256": "fc5340621fefdd43ab0bbf4bdaa41de9822dc545ce787fbfd92b75ce85d51e62",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, -1.7578318003642416e-18, -0.5000001192092896],
+        "max": [0.5, 0.550000011920929, 0.5000001192092896]
+      }
+    },
+    {
+      "id": "road-straight",
+      "path": "models/road-straight.glb",
+      "kind": "road-grid-template",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6148,
+      "sha256": "008a6305de778439d1a99be78a3e0945c72a9bc9cc0bade1b51a666d5db01d0b",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": ["colormap"],
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-grid-unit",
+        "min": [-0.5, -1.7578318003642416e-18, -0.5000001192092896],
+        "max": [0.5, 0.05000000074505806, 0.5000001192092896]
+      }
+    },
+    {
+      "id": "colormap",
+      "path": "models/Textures/colormap.png",
+      "kind": "palette-texture",
+      "mediaType": "image/png",
+      "bytes": 10108,
+      "sha256": "106cf02e0d6dccded6d9f90c2ae6a51eb94c6301645fea159e834c44ed4708a3",
+      "geographicTruth": false,
+      "collision": "none",
+      "dependencies": [],
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "rgba"
+      }
+    }
+  ]
+}

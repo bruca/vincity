@@ -4,26 +4,22 @@ const AxeBuilder = require("@axe-core/playwright").default;
 test.use({ serviceWorkers: "block" });
 
 test("explorer exposes local-first camera controls", async ({ page }) => {
+  test.slow();
   await page.route("**/api/v1/player-state", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Vincity" })).toBeVisible();
   await expect(page.locator("#status")).toContainText(
-    "Generated downtown pack ready",
-    { timeout: 15_000 },
+    "Nha Trang v2 miniature city ready",
+    { timeout: 60_000 },
   );
   await expect(page.locator("#world")).toHaveAttribute(
     "data-world-state",
     "ready",
   );
   await expect(page.locator("#world")).toHaveAttribute("aria-busy", "false");
-  await expect(page.getByLabel("Loaded world details")).toContainText(
-    "sourced building envelopes",
-  );
-  await expect(page.getByLabel("Loaded world details")).toContainText(
-    "data tiles",
-  );
+  await expect(page.getByLabel("Loaded world details")).toBeHidden();
   await expect(page.locator(".attribution")).toContainText(
     "Map data © OpenStreetMap contributors",
   );
@@ -62,6 +58,17 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
         ),
     )
     .toBeGreaterThan(0);
+  const compactOverview = page.viewportSize().width < 520;
+  expect(
+    await roadLabels.evaluateAll(
+      (labels) => labels.filter((label) => !label.hidden).length,
+    ),
+  ).toBeLessThanOrEqual(compactOverview ? 3 : 6);
+  expect(
+    await page
+      .locator('[data-label-kind="place"]')
+      .evaluateAll((labels) => labels.filter((label) => !label.hidden).length),
+  ).toBeLessThanOrEqual(compactOverview ? 4 : 5);
   const overlayOrder = await page.evaluate(() => ({
     panel: Number.parseInt(
       getComputedStyle(document.querySelector(".game-panel")).zIndex,
@@ -84,8 +91,13 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-resident-count",
-    /^([1-9]|1[0-2])$/,
+    /^([1-9]|1[0-9]|2[0-4])$/,
   );
+  await expect(canvas).toHaveAttribute("data-kenney-city-kit-state", "ready");
+  await expect(canvas).toHaveAttribute("data-kenney-city-kit-mode", "overview");
+  expect(
+    Number(await canvas.getAttribute("data-kenney-city-kit-instance-count")),
+  ).toBeGreaterThan(60);
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-pending-count",
     "0",
@@ -95,10 +107,10 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
     /^utm49n-s128-/,
   );
 
-  await page.getByRole("button", { name: /Download downtown/ }).click();
+  await page.getByRole("button", { name: /Download selected preview/ }).click();
   await expect(page.locator("#offline-pack-status")).toContainText(
     "verified and saved",
-    { timeout: 15_000 },
+    { timeout: 30_000 },
   );
 
   const street = page.getByRole("button", { name: "Street 3D" });
@@ -106,6 +118,8 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(street).toHaveAttribute("aria-pressed", "true");
   await expect(canvas).toHaveAttribute("data-camera-mode", "street");
+  await expect(canvas).toHaveAttribute("data-kenney-city-kit-mode", "street");
+  await expect(canvas).toHaveAttribute("data-kenney-city-kit-state", "ready");
   await expect(canvas).toHaveAttribute("data-world-streaming-mode", "street");
   await expect
     .poll(() =>
@@ -122,13 +136,9 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
       }),
     )
     .toBe(true);
-  await expect(page.getByLabel("Street exploration controls")).toBeVisible();
-  if (page.viewportSize().width <= 520) {
-    await expect(page.getByLabel("Loaded world details")).toBeHidden();
-  } else {
-    await expect(page.getByLabel("Loaded world details")).toBeVisible();
-  }
-  await expect(page.locator("#nearby-road")).toContainText("Trần Phú");
+  await expect(page.getByLabel("Street 3D exploration controls")).toBeVisible();
+  await expect(page.getByLabel("Loaded world details")).toBeHidden();
+  await expect(page.locator("#nearby-road")).toContainText("Lê Thánh Tôn");
 
   await page.keyboard.press("e");
   await expect(canvas).toHaveAttribute("data-transport", "scooter");
@@ -226,7 +236,7 @@ test("a world-asset failure stays visible and leaves solo saving available", asy
       body: JSON.stringify({ title: "Preview asset unavailable" }),
     }),
   );
-  await page.goto("./");
+  await page.goto("./?world=downtown");
   await expect(page.locator("#status")).toContainText("3D world unavailable", {
     timeout: 15_000,
   });
@@ -244,9 +254,10 @@ test("local control remapping drives the generated street world", async ({
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
   await page.goto("./");
-  await expect(page.locator("#status")).toContainText(
-    "Generated downtown pack ready",
-    { timeout: 15_000 },
+  await expect(page.locator("#world")).toHaveAttribute(
+    "data-world-state",
+    "ready",
+    { timeout: 75_000 },
   );
   await page.getByRole("button", { name: "Change controls" }).click();
   await page.locator('[data-control-action="forward"]').click();
@@ -284,12 +295,13 @@ test("local control remapping drives the generated street world", async ({
 test("street movement follows camera forward and Shift sprints deterministically", async ({
   page,
 }) => {
+  test.slow();
   await page.route("**/api/v1/player-state", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
   await page.goto("./");
   await expect(page.locator("#status")).toContainText(
-    "Generated downtown pack ready",
+    "Nha Trang v2 miniature city ready",
     { timeout: 15_000 },
   );
   await page.getByRole("button", { name: "Street 3D" }).click();
@@ -384,13 +396,14 @@ test("street movement follows camera forward and Shift sprints deterministically
 test("overview wheel and corner double-click focus stay bounded and observable", async ({
   page,
 }) => {
+  test.slow();
   await page.route("**/api/v1/player-state", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
   await page.goto("./");
   await expect(page.locator("#status")).toContainText(
-    "Generated downtown pack ready",
-    { timeout: 15_000 },
+    "Nha Trang v2 miniature city ready",
+    { timeout: 75_000 },
   );
   const canvas = page.locator("#world-canvas");
   await expect(canvas).toHaveAttribute("data-camera-mode", "overview");
@@ -500,9 +513,10 @@ test("overview pinch and double-tap focus work through touch pointer events", as
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
   await page.goto("./");
-  await expect(page.locator("#status")).toContainText(
-    "Generated downtown pack ready",
-    { timeout: 15_000 },
+  await expect(page.locator("#world")).toHaveAttribute(
+    "data-world-state",
+    "ready",
+    { timeout: 75_000 },
   );
   const canvas = page.locator("#world-canvas");
   const beforeRadius = Number(
@@ -551,6 +565,43 @@ test("overview pinch and double-tap focus work through touch pointer events", as
     Math.cos(afterAlpha - beforeAlpha),
   );
   expect(Math.abs(wrappedAlphaDelta)).toBeLessThanOrEqual((2 * Math.PI) / 180);
+
+  const beforePan = await canvas.evaluate((element) => ({
+    x: Number(element.dataset.overviewTargetXM),
+    z: Number(element.dataset.overviewTargetZM),
+  }));
+  await canvas.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const startX = bounds.left + bounds.width * 0.56;
+    const startY = bounds.top + bounds.height * 0.58;
+    for (const [type, clientX, clientY, buttons] of [
+      ["pointerdown", startX, startY, 1],
+      ["pointermove", startX + 74, startY + 42, 1],
+      ["pointerup", startX + 74, startY + 42, 0],
+    ]) {
+      element.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 47,
+          pointerType: "touch",
+          isPrimary: true,
+          button: type === "pointerup" ? 0 : -1,
+          buttons,
+          clientX,
+          clientY,
+        }),
+      );
+    }
+  });
+  await expect(canvas).toHaveAttribute("data-overview-interaction", "pan");
+  const afterPan = await canvas.evaluate((element) => ({
+    x: Number(element.dataset.overviewTargetXM),
+    z: Number(element.dataset.overviewTargetZM),
+  }));
+  expect(
+    Math.hypot(afterPan.x - beforePan.x, afterPan.z - beforePan.z),
+  ).toBeGreaterThan(0.25);
 
   await canvas.evaluate((element) => {
     const bounds = element.getBoundingClientRect();

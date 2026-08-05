@@ -84,7 +84,7 @@ test("an explicitly installed downtown pack survives a real offline reload", asy
           : "{}",
     }),
   );
-  await page.goto("./");
+  await page.goto("./?world=downtown");
   await expect(page.locator("#status")).toContainText(
     "Generated downtown pack ready",
     { timeout: 15_000 },

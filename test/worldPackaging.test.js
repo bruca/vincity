@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const projectRoot = path.resolve(__dirname, "..");
-const packId = "nha-trang-downtown-preview";
+const packId = "nha-trang-downtown-northwest-preview";
 
 function relativeFiles(root) {
   return fs
@@ -147,28 +147,6 @@ test(
       false,
     );
 
-    const development = await run(undefined, {
-      includeDevelopmentVisualPreview: true,
-      logger,
-    });
-    assert.equal(
-      development.packRoot,
-      path.join(developmentGeneratedPublicRoot, "worlds", packId),
-    );
-    assert.deepEqual(development.manifest.developmentVisualPreview, {
-      schemaVersion: 1,
-      developmentOnly: true,
-      reviewStatus: "pending",
-      publicationStatus: "not-published",
-      catalogueArtifactId: "development-visual-catalogue",
-    });
-    assert.equal(
-      relativeFiles(development.packRoot).some((filename) =>
-        filename.endsWith(".visual-catalogue.json"),
-      ),
-      true,
-    );
-
     const persistedBaseManifest = JSON.parse(
       fs.readFileSync(path.join(base.packRoot, "manifest.json"), "utf8"),
     );
@@ -238,22 +216,17 @@ test(
     const {
       run: buildDevelopmentWorlds,
     } = require("../scripts/build-development-worlds");
-    const { downtown, northwest } = await buildDevelopmentWorlds({ logger });
+    const { current } = await buildDevelopmentWorlds({ logger });
     assert.equal(
-      northwest.packRoot,
+      current.packRoot,
       path.join(
         developmentGeneratedPublicRoot,
         "worlds",
         "nha-trang-downtown-northwest-preview",
       ),
     );
-    assert.equal(northwest.manifest.releaseId, "nha-trang-core-v2");
-    assert.equal(northwest.manifest.developmentVisualPreview, undefined);
-    assert.equal(
-      downtown.manifest.developmentVisualPreview.developmentOnly,
-      true,
-    );
-    assert.equal(fs.existsSync(development.packRoot), true);
+    assert.equal(current.manifest.releaseId, "nha-trang-core-v2");
+    assert.equal(current.manifest.developmentVisualPreview, undefined);
     assert.equal(fs.existsSync(stalePackRoot), false);
     assert.equal(
       fs.existsSync(
@@ -268,7 +241,7 @@ test(
         })
         .map((entry) => entry.name)
         .sort(),
-      ["nha-trang-downtown-northwest-preview", packId],
+      ["nha-trang-downtown-northwest-preview"],
     );
   },
 );

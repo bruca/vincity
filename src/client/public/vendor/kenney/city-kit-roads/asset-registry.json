@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-city-kit-roads-2.0-2c1644a293a8",
+  "kit": {
+    "name": "City Kit (Roads)",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/city-kit-roads",
+    "pageDeclaredVersion": "2.0",
+    "pageDeclaredFileCount": 70,
+    "pageDeclaredCategory": "3D / City"
+  },
+  "source": {
+    "archiveUrl": "https://www.kenney.nl/media/pages/assets/city-kit-roads/74288c9459-1741864740/kenney_city-kit-roads.zip",
+    "archiveBytes": 1716227,
+    "archiveSha256": "2c1644a293a85d98837ef788b0cbc4b9d53dffb1280fbe9a4f927b644aaba4b0",
+    "archiveGlbCount": 72,
+    "archiveLicenseDeclaredVersion": "2.0",
+    "archiveLicenseCreationTime": "13-03-2025 12:18",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 717,
+      "sha256": "70d0b4ef26a341070faf76b058bcc5753925d6cf118420fd51c73957573f7b4d",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1237,
+    "sha256": "e66adb4ce8fbdae98957d3bc26796a84f5737a9ef9e6b68cf2bc10cb1a8c255c"
+  },
+  "usage": {
+    "role": "road-style-and-street-furniture-cosmetics",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "Only source-derived road segments or junctions may select a cosmetic tile; no tile may change source topology, width, names, collision, or navigation."
+  },
+  "assets": [
+    {
+      "id": "road-straight",
+      "path": "models/road-straight.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "straight-road-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 5264,
+      "sha256": "c3d524d39ff60ae4ca418aa99e83af25ee87ddbdc3c1a021774f30314bf73ca4",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.019999999552965164, 0.5]
+      }
+    },
+    {
+      "id": "road-bend",
+      "path": "models/road-bend.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "curved-road-bend-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 20184,
+      "sha256": "5ec9dab26d77510e77969fa3e1fad060190c63b1529a961cb2b7076cdde2b0cf",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.019999999552965164, 0.5]
+      }
+    },
+    {
+      "id": "road-bend-square",
+      "path": "models/road-bend-square.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "square-road-bend-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6284,
+      "sha256": "53994443059959b5d9c02689dee8e9b670143b967402562f0537f2bfd40eab7c",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.019999999552965164, 0.5]
+      }
+    },
+    {
+      "id": "road-intersection",
+      "path": "models/road-intersection.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "t-junction-road-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 7900,
+      "sha256": "3ebc88956fc771c505f30d616a86f5509b83aa07a0d893ddc82a91553c173eca",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.019999999552965164, 0.5]
+      }
+    },
+    {
+      "id": "road-crossroad",
+      "path": "models/road-crossroad.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "four-way-road-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 10100,
+      "sha256": "26de3ec9c54f909331ff071060310f6b9e454c4ed3213394b7b52352ce2a45f9",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.019999999552965164, 0.5]
+      }
+    },
+    {
+      "id": "road-split",
+      "path": "models/road-split.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "split-road-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 60144,
+      "sha256": "2c7df8579f1c8b7183b5d92b1d9fac3776695a71f88e906e9c3e82125a93b836",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -1],
+        "max": [0.5, 0.019999999552965164, 1]
+      }
+    },
+    {
+      "id": "road-crossing",
+      "path": "models/road-crossing.glb",
+      "kind": "road-grid-template",
+      "semanticCategory": "marked-crossing-road-tile",
+      "mediaType": "model/gltf-binary",
+      "bytes": 8720,
+      "sha256": "ffe5c924f9a14f53616988f157db825fafdaddeb76662379044cbe26ddedd932",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, 0, -0.5],
+        "max": [0.5, 0.019999999552965164, 0.5]
+      }
+    },
+    {
+      "id": "light-curved",
+      "path": "models/light-curved.glb",
+      "kind": "street-furniture-template",
+      "semanticCategory": "curved-streetlight",
+      "mediaType": "model/gltf-binary",
+      "bytes": 9496,
+      "sha256": "e9ff06ead9d9b14eddd7bf40fa20e31b898fde2d59ade940eebe60685d335f6d",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.02500000037252903, 0, -0.20000000298023224],
+        "max": [0.02500000037252903, 0.6749999523162842, 0.02500000037252903]
+      }
+    },
+    {
+      "id": "colormap",
+      "path": "models/Textures/colormap.png",
+      "kind": "palette-texture",
+      "semanticCategory": "shared-model-palette",
+      "mediaType": "image/png",
+      "bytes": 8658,
+      "sha256": "ebbdaadf298f684ee534d0e63e2bdb223f7501da9fc13eb7bcdc94489162aca5",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    }
+  ]
+}

@@ -1,4 +1,8 @@
 import { EngineContractError, deepFreeze } from "../../engine/contracts.mjs";
+import {
+  BUILDING_DIMENSION_LIMITS,
+  classifyBuildingDimensionEvidence,
+} from "./buildingDimensionEvidence.mjs";
 
 const FLOOR_HEIGHT_M = 3.2;
 const MAX_MOCK_LEVELS = 56;
@@ -95,6 +99,30 @@ function interiorTemplate(properties) {
   return "generic-flexible-ground-floor-v1";
 }
 
+function mappedValue(value, fallback) {
+  return Number.isFinite(value) ? rounded(value) : fallback;
+}
+
+function dimensionLimitations(properties, evidence) {
+  const limitations = [];
+  if (evidence.hasCappedSourcedHeight) {
+    limitations.push(
+      `The mapped source height (${mappedValue(properties.sourceHeightM, "more than 180")} m) exceeds this preview's ${BUILDING_DIMENSION_LIMITS.normalizedHeightM} m limit; the displayed and rendered height is capped.`,
+    );
+  }
+  if (evidence.hasCappedSourcedLevelCount) {
+    limitations.push(
+      `The mapped building level count (${mappedValue(properties.sourceBuildingLevels, "more than 256")}) exceeds the normalizer's ${BUILDING_DIMENSION_LIMITS.normalizedSourceLevels}-level evidence limit; it remains sourced evidence but is capped.`,
+    );
+  }
+  if (evidence.hasCappedLevelDerivedHeight) {
+    limitations.push(
+      `The height calculated from mapped building levels exceeds ${BUILDING_DIMENSION_LIMITS.normalizedHeightM} m and is capped for this preview.`,
+    );
+  }
+  return limitations;
+}
+
 /**
  * Derive an honestly labelled, scale-preserving mock profile from a canonical
  * projected building footprint. It never supplies factual interior data.
@@ -128,11 +156,17 @@ export function createMockBuildingProfile(feature, placeAnchors = []) {
   }
   const xs = points.map(({ x }) => x);
   const zs = points.map(({ z }) => z);
-  const sourceHeight = properties.heightRule === "osm-height";
-  const sourceLevels = properties.heightRule?.startsWith("building-levels-");
+  const evidence = classifyBuildingDimensionEvidence(properties);
+  const sourceLevelCount =
+    evidence.hasSourcedLevelCount && Number.isFinite(properties.buildingLevels)
+      ? properties.buildingLevels
+      : null;
   const levelCount = Math.max(
     1,
-    Math.min(MAX_MOCK_LEVELS, Math.round(properties.heightM / FLOOR_HEIGHT_M)),
+    Math.min(
+      MAX_MOCK_LEVELS,
+      Math.round(sourceLevelCount ?? properties.heightM / FLOOR_HEIGHT_M),
+    ),
   );
   return deepFreeze({
     schemaVersion: 1,
@@ -143,23 +177,34 @@ export function createMockBuildingProfile(feature, placeAnchors = []) {
       northSouthSpanM: rounded(Math.max(...zs) - Math.min(...zs)),
       heightM: rounded(properties.heightM),
       footprintBasis: "source-projected-footprint",
-      heightBasis: sourceHeight
+      heightBasis: evidence.hasSourcedHeight
         ? "source-height"
-        : sourceLevels
+        : evidence.heightDerivedFromSourcedLevels
           ? "source-level-count-with-3.2m-rule"
           : "category-default-height",
+      heightAdjustment:
+        evidence.hasCappedSourcedHeight || evidence.hasCappedLevelDerivedHeight
+          ? "capped-at-180m"
+          : null,
     },
     interior: {
       status: "unverified-procedural-mock",
       templateId: interiorTemplate(properties),
       levelCount,
-      levelCountBasis: sourceLevels
-        ? "source-level-count"
-        : "height-derived-3.2m-per-level",
+      levelCountBasis:
+        evidence.hasSourcedLevelCount || evidence.heightDerivedFromSourcedLevels
+          ? "source-level-count"
+          : "height-derived-3.2m-per-level",
+      levelCountAdjustment: evidence.hasCappedSourcedLevelCount
+        ? "source-evidence-capped-at-256-levels"
+        : sourceLevelCount !== null && sourceLevelCount > MAX_MOCK_LEVELS
+          ? "mock-interior-capped-at-56-levels"
+          : null,
       entranceBasis: "not-surveyed",
     },
     placeAnchors: placeAnchors.map((anchor) => ({ ...anchor })),
     limitations: [
+      ...dimensionLimitations(properties, evidence),
       "The exterior envelope is scaled to the projected source footprint.",
       "Facade appearance, floor layout, entrances, and unseen sides are not observations.",
       "The interior is a generic game mock and must not be presented as the real interior.",

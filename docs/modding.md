@@ -65,7 +65,7 @@ The initial manifest contract is:
   },
   "compatibility": {
     "modApi": ">=1.0.0 <2.0.0",
-    "worldReleaseIds": ["nha-trang-core-v1"]
+    "worldReleaseIds": ["nha-trang-core-v2"]
   },
   "capabilities": ["blueprints", "decorations", "materials", "locales"],
   "content": {
@@ -78,7 +78,7 @@ The initial manifest contract is:
 }
 ```
 
-`nha-trang-core-v1` is currently planned, not published. Manifest, content, and asset schemas are versioned in `packages/contracts` once scaffolded. Unknown required fields, undeclared files, duplicate normalized paths, and unsupported capabilities cause rejection.
+`nha-trang-core-v2` is currently planned, not published. Manifest, content, and asset schemas are versioned in `packages/contracts` once scaffolded. Unknown required fields, undeclared files, duplicate normalized paths, and unsupported capabilities cause rejection.
 
 Mod IDs use lower-case reverse-DNS syntax and namespace every content ID, for example `com.example.nhatrang-cafe-kit:blueprint/cafe`. Versions follow semantic versioning. Dependencies must be exact or bounded compatible versions and cannot form cycles.
 

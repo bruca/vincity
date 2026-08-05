@@ -36,13 +36,13 @@ test("Nha Trang release records bounds, projection, and source provenance", asyn
     await import("../src/world/releases/nhaTrangCore.mjs");
   assert.deepEqual(
     NHA_TRANG_CORE_RELEASE.bounds,
-    [109.185, 12.225, 109.21, 12.255],
+    [109.1927, 12.239, 109.199, 12.2441],
   );
   assert.equal(NHA_TRANG_CORE_RELEASE.gameplayCrs, "EPSG:32649");
   assert.equal(NHA_TRANG_CORE_RELEASE.status, "planned");
   assert.deepEqual(
     NHA_TRANG_CORE_RELEASE.sources.map(({ id }) => id),
-    ["openstreetmap-vietnam"],
+    ["openstreetmap-vietnam", "overture-buildings"],
   );
   assert.ok(
     NHA_TRANG_CORE_RELEASE.sources.every(({ attribution }) => attribution),

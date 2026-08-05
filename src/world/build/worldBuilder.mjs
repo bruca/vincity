@@ -7,11 +7,23 @@ import {
   deepFreeze,
 } from "../../engine/contracts.mjs";
 import { normalizeOsmSnapshot } from "./osmSnapshot.mjs";
+import {
+  mergeOvertureBuildingCoverage,
+  normalizeOvertureBuildings,
+} from "./overtureBuildings.mjs";
 import { createNavigationGraph } from "./navigationGraph.mjs";
 import {
   createMockBuildingProfile,
   pointIsInsideFootprint,
 } from "./mockBuildingProfile.mjs";
+import {
+  BUILDING_DIMENSION_LIMITS,
+  classifyBuildingDimensionEvidence,
+} from "./buildingDimensionEvidence.mjs";
+import {
+  createCityBuilderVisualProfile,
+  resolveCityBuilderRecipe,
+} from "./cityBuilderBuildingStyle.mjs";
 import { localizeWgs84, projectBoundsCenter } from "./projection.mjs";
 import { createTexturedWorldRenderArtifacts } from "./texturedGlb.mjs";
 import {
@@ -20,7 +32,7 @@ import {
 } from "./worldTiles.mjs";
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
-const JOB_KEYS = new Set([
+const JOB_KEYS_V1 = new Set([
   "schemaVersion",
   "jobId",
   "releaseId",
@@ -30,6 +42,7 @@ const JOB_KEYS = new Set([
   "source",
   "recipe",
 ]);
+const JOB_KEYS_V2 = new Set([...JOB_KEYS_V1, "buildingSource"]);
 const SOURCE_KEYS = new Set([
   "registrySourceId",
   "path",
@@ -39,6 +52,7 @@ const SOURCE_KEYS = new Set([
   "attribution",
   "acquiredAt",
 ]);
+const BUILDING_SOURCE_KEYS = new Set([...SOURCE_KEYS, "datasetRelease"]);
 const RECIPE_KEYS = new Set(["id", "version", "seed"]);
 
 function fail(code, message) {
@@ -120,9 +134,13 @@ function assertBounds(bounds) {
 
 export function defineWorldBuildJob(input) {
   const job = cloneJson(input, "world build job");
-  assertExactKeys(job, JOB_KEYS, "World build job");
-  if (job.schemaVersion !== 1) {
-    fail("unsupported_world_build_schema", "World build schema must be 1.");
+  const jobKeys = job.schemaVersion === 2 ? JOB_KEYS_V2 : JOB_KEYS_V1;
+  assertExactKeys(job, jobKeys, "World build job");
+  if (job.schemaVersion !== 1 && job.schemaVersion !== 2) {
+    fail(
+      "unsupported_world_build_schema",
+      "World build schema must be 1 or 2.",
+    );
   }
   assertIdentifier(job.jobId, "world build job id");
   assertIdentifier(job.releaseId, "world release id");
@@ -166,10 +184,57 @@ export function defineWorldBuildJob(input) {
     );
   }
 
+  if (job.schemaVersion === 2) {
+    assertExactKeys(
+      job.buildingSource,
+      BUILDING_SOURCE_KEYS,
+      "World build building source",
+    );
+    assertIdentifier(
+      job.buildingSource.registrySourceId,
+      "world building source id",
+    );
+    assertSafeRelativePath(job.buildingSource.path);
+    if (
+      !DIGEST_PATTERN.test(job.buildingSource.sha256) ||
+      !Number.isSafeInteger(job.buildingSource.bytes) ||
+      job.buildingSource.bytes <= 0
+    ) {
+      fail(
+        "invalid_building_source_integrity",
+        "World building source requires a positive byte size and SHA-256 digest.",
+      );
+    }
+    if (
+      job.buildingSource.license !== "ODbL-1.0" ||
+      job.buildingSource.attribution !==
+        "© OpenStreetMap contributors, Overture Maps Foundation"
+    ) {
+      fail(
+        "unapproved_source_terms",
+        "The supplemental building source must retain the registered Overture ODbL notice.",
+      );
+    }
+    if (
+      !/^20[0-9]{2}-[0-9]{2}-[0-9]{2}\.[0-9]+$/.test(
+        job.buildingSource.datasetRelease,
+      ) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(
+        job.buildingSource.acquiredAt,
+      )
+    ) {
+      fail(
+        "invalid_building_source_release",
+        "World building source requires a pinned Overture release and acquisition time.",
+      );
+    }
+  }
+
   assertExactKeys(job.recipe, RECIPE_KEYS, "World build recipe");
   assertIdentifier(job.recipe.id, "world build recipe id");
   assertVersion(job.recipe.version, "world build recipe version");
   assertIdentifier(job.recipe.seed, "world build seed");
+  resolveCityBuilderRecipe(job.recipe);
   return deepFreeze(job);
 }
 
@@ -212,6 +277,17 @@ function distinctNonempty(values) {
   );
 }
 
+function countValues(values) {
+  return Object.fromEntries(
+    [...new Set(values.filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right))
+      .map((value) => [
+        value,
+        values.filter((candidate) => candidate === value).length,
+      ]),
+  );
+}
+
 function qualitySummary(features, roadGraph) {
   const roads = features.filter(({ kind }) => kind === "road");
   const buildings = features.filter(({ kind }) => kind === "building");
@@ -222,12 +298,21 @@ function qualitySummary(features, roadGraph) {
   const placeNames = distinctNonempty(
     places.map(({ properties }) => properties.name),
   );
-  const sourcedBuildingHeights = buildings.filter(
-    ({ properties }) => properties.heightRule === "osm-height",
+  const buildingEvidence = buildings.map(({ properties }) =>
+    classifyBuildingDimensionEvidence(properties),
+  );
+  const sourcedBuildingHeights = buildingEvidence.filter(
+    ({ hasSourcedHeight }) => hasSourcedHeight,
   ).length;
   const sourcedRoadWidths = roads.filter(
     ({ properties }) => properties.widthRule === "osm-width",
   ).length;
+  const archetypes = buildings.map(
+    ({ visualProfile }) => visualProfile?.formArchetype,
+  );
+  const uses = buildings.map(
+    ({ visualProfile }) => visualProfile?.useArchetype,
+  );
   return {
     roads: {
       features: roads.length,
@@ -241,7 +326,33 @@ function qualitySummary(features, roadGraph) {
     buildings: {
       features: buildings.length,
       sourcedHeights: sourcedBuildingHeights,
+      cappedSourcedHeights: buildingEvidence.filter(
+        ({ hasCappedSourcedHeight }) => hasCappedSourcedHeight,
+      ).length,
       inferredHeights: buildings.length - sourcedBuildingHeights,
+      sourcedLevelCounts: buildingEvidence.filter(
+        ({ hasSourcedLevelCount }) => hasSourcedLevelCount,
+      ).length,
+      cappedSourcedLevelCounts: buildingEvidence.filter(
+        ({ hasCappedSourcedLevelCount }) => hasCappedSourcedLevelCount,
+      ).length,
+      cappedLevelDerivedHeights: buildingEvidence.filter(
+        ({ hasCappedLevelDerivedHeight }) => hasCappedLevelDerivedHeight,
+      ).length,
+      dimensionLimits: {
+        heightM: BUILDING_DIMENSION_LIMITS.normalizedHeightM,
+        sourceLevels: BUILDING_DIMENSION_LIMITS.normalizedSourceLevels,
+      },
+      sourcedRoofShapes: buildings.filter(
+        ({ properties }) => properties.roofShape,
+      ).length,
+      sourcedAddresses: buildings.filter(
+        ({ properties }) =>
+          properties.address?.houseNumber || properties.address?.street,
+      ).length,
+      visualProfiles: archetypes.filter(Boolean).length,
+      archetypes: countValues(archetypes),
+      uses: countValues(uses),
     },
     places: {
       features: places.length,
@@ -254,7 +365,11 @@ function qualitySummary(features, roadGraph) {
   };
 }
 
-export function buildWorldPack({ job: inputJob, sourceBytes }) {
+export function buildWorldPack({
+  job: inputJob,
+  sourceBytes,
+  buildingSourceBytes = null,
+}) {
   const job = defineWorldBuildJob(inputJob);
   if (!Buffer.isBuffer(sourceBytes)) {
     fail("invalid_source_bytes", "World build source must be a Buffer.");
@@ -274,10 +389,42 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
   } catch {
     fail("invalid_source_json", "World build source is not valid JSON.");
   }
-  const world = normalizeOsmSnapshot(snapshot, {
+  let world = normalizeOsmSnapshot(snapshot, {
     sourceId: job.source.registrySourceId,
     bounds: job.bounds,
   });
+  let buildingCollection = null;
+  if (job.buildingSource) {
+    if (!Buffer.isBuffer(buildingSourceBytes)) {
+      fail(
+        "invalid_building_source_bytes",
+        "World building source must be a Buffer.",
+      );
+    }
+    if (
+      buildingSourceBytes.length !== job.buildingSource.bytes ||
+      sha256(buildingSourceBytes) !== job.buildingSource.sha256
+    ) {
+      fail(
+        "building_source_integrity_failed",
+        "World building source bytes do not match the registered size and digest.",
+      );
+    }
+    try {
+      buildingCollection = JSON.parse(buildingSourceBytes.toString("utf8"));
+    } catch {
+      fail(
+        "invalid_building_source_json",
+        "World building source is not valid JSON.",
+      );
+    }
+    const buildingWorld = normalizeOvertureBuildings(buildingCollection, {
+      sourceId: job.buildingSource.registrySourceId,
+      datasetRelease: job.buildingSource.datasetRelease,
+      bounds: job.bounds,
+    });
+    world = mergeOvertureBuildingCoverage(world, buildingWorld);
+  }
   const origin = projectBoundsCenter(job.bounds);
   const projectedFeatures = world.features.map((feature) => ({
     id: feature.id,
@@ -307,6 +454,17 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
       attribution: job.source.attribution,
       license: job.source.license,
     },
+    ...(job.buildingSource
+      ? {
+          buildingCoverageSource: {
+            registrySourceId: job.buildingSource.registrySourceId,
+            sha256: job.buildingSource.sha256,
+            datasetRelease: job.buildingSource.datasetRelease,
+            attribution: job.buildingSource.attribution,
+            license: job.buildingSource.license,
+          },
+        }
+      : {}),
     features: projectedFeatures.map((feature) => {
       if (feature.kind !== "building") return feature;
       const placeAnchors = placeFeatures
@@ -320,9 +478,15 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
           category: place.properties.category,
           relationship: "source-place-anchor-within-footprint",
         }));
+      const mockProfile = createMockBuildingProfile(feature, placeAnchors);
       return {
         ...feature,
-        mockProfile: createMockBuildingProfile(feature, placeAnchors),
+        mockProfile,
+        visualProfile: createCityBuilderVisualProfile({
+          feature,
+          mockProfile,
+          recipe: job.recipe,
+        }),
       };
     }),
   };
@@ -370,6 +534,12 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
     bounds: job.bounds,
     origin,
     tileIndex: logicalTileIndex,
+    recipe: job.recipe,
+    visualProfiles: new Map(
+      semanticDocument.features
+        .filter(({ kind }) => kind === "building")
+        .map(({ id, visualProfile }) => [id, visualProfile]),
+    ),
   });
   const mesh = render.worldGlb;
   const tileRenderGenerated = render.tiles.map((tile) => ({
@@ -393,6 +563,9 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
     render.validation,
   );
   const quality = qualitySummary(semanticDocument.features, roadGraph);
+  if (world.buildingCoverage) {
+    quality.buildingCoverage = world.buildingCoverage;
+  }
   quality.streaming = {
     tiles: tileIndexDocument.counts.tiles,
     seams: tileIndexDocument.counts.seams,
@@ -416,7 +589,17 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
     publishable: false,
     reason:
       "Preview packs require geometry, visual, licence, and curator gates before publication.",
-    sourceFeatureCount: snapshot.elements.length,
+    sourceFeatureCount:
+      snapshot.elements.length + (buildingCollection?.features?.length || 0),
+    sourceFeatureCounts: {
+      [job.source.registrySourceId]: snapshot.elements.length,
+      ...(job.buildingSource
+        ? {
+            [job.buildingSource.registrySourceId]:
+              buildingCollection?.features?.length || 0,
+          }
+        : {}),
+    },
     normalizedFeatureCounts: world.counts,
     mesh: mesh.stats,
     renderTiles: {
@@ -455,9 +638,35 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
           bytes: job.source.bytes,
         },
       },
+      ...(job.buildingSource
+        ? [
+            {
+              sourceId: job.buildingSource.registrySourceId,
+              acquiredAt: job.buildingSource.acquiredAt,
+              observedAt: `${job.buildingSource.datasetRelease.slice(0, 10)}T00:00:00Z`,
+              datasetRelease: job.buildingSource.datasetRelease,
+              license: job.buildingSource.license,
+              attribution: job.buildingSource.attribution,
+              artifact: {
+                sha256: job.buildingSource.sha256,
+                bytes: job.buildingSource.bytes,
+              },
+            },
+          ]
+        : []),
     ],
   };
-  const attributionText = `${job.source.attribution}\nData available under ${job.source.license}: https://www.openstreetmap.org/copyright\n`;
+  const attributionText = [
+    job.source.attribution,
+    `Data available under ${job.source.license}: https://www.openstreetmap.org/copyright`,
+    ...(job.buildingSource
+      ? [
+          job.buildingSource.attribution,
+          `Overture Buildings ${job.buildingSource.datasetRelease} available under ${job.buildingSource.license}: https://docs.overturemaps.org/attribution/`,
+        ]
+      : []),
+    "",
+  ].join("\n");
 
   const generated = [
     {
@@ -538,6 +747,15 @@ export function buildWorldPack({ job: inputJob, sourceBytes }) {
         license: job.source.license,
         url: "https://www.openstreetmap.org/copyright",
       },
+      ...(job.buildingSource
+        ? [
+            {
+              text: job.buildingSource.attribution,
+              license: job.buildingSource.license,
+              url: "https://docs.overturemaps.org/attribution/",
+            },
+          ]
+        : []),
     ],
     artifacts,
     sourceRegistryUrl: artifacts.find(({ id }) => id === "source-registry").url,

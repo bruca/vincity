@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-skyboxes-1.0-ff339713105f",
+  "kit": {
+    "name": "Skyboxes",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/skyboxes",
+    "pageDeclaredVersion": "1.0",
+    "pageDeclaredFileCount": 5,
+    "pageDeclaredCategory": "Textures"
+  },
+  "source": {
+    "archiveUrl": "https://kenney.nl/media/pages/assets/skyboxes/6736ff5c10-1784123473/kenney_skyboxes.zip",
+    "archiveBytes": 4972122,
+    "archiveSha256": "ff339713105fe1b777ecafa0b66094e8fb1431cfcf88df761b9ad015aadf4028",
+    "archiveGlbCount": 0,
+    "archiveLicenseDeclaredVersion": "1.0",
+    "archiveLicenseCreationTime": "14-07-2026",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 565,
+      "sha256": "bba7de4552f4a86589fbef2d694c02609643c8d4680e9dbe00407b3474b4a993",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1213,
+    "sha256": "c54fc5d8697a018397ea5eaf20198a70bc6c0948058b37dfe772f5fbc40f99dc"
+  },
+  "usage": {
+    "role": "stylized-daylight-environment-cosmetic",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "The selected image is presentation-only in the compact city diorama; it cannot establish Nha Trang weather, time, visibility, climate, lighting conditions, or geography."
+  },
+  "assets": [
+    {
+      "id": "skybox-day",
+      "path": "textures/skybox-day.png",
+      "sourceArchivePath": "Skyboxes/skybox-day.png",
+      "kind": "environment-texture",
+      "semanticCategory": "stylized-daylight-equirectangular",
+      "mediaType": "image/png",
+      "bytes": 1051605,
+      "sha256": "b7d98fe95157e74b3899a1dd468a1e478005bcd1f668b29b5b42a48cb5358fa2",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 4096,
+        "height": 2048,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    }
+  ]
+}

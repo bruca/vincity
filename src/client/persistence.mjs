@@ -23,6 +23,7 @@ export function createPersistenceClient({
   storageKey = DEFAULT_STORAGE_KEY,
 }) {
   let mode = "probing";
+  let recoveryStatus = "not-loaded";
 
   function recoverState(value) {
     if (validateState(value)) return { state: value, migrated: false };
@@ -48,7 +49,11 @@ export function createPersistenceClient({
         "The browser could not read the solo save.",
       );
     }
-    if (!raw) return createDefaultState();
+    if (!raw) {
+      recoveryStatus = "default";
+      recoveryStatus = "reset";
+      return createDefaultState();
+    }
     let recovered;
     try {
       if (new TextEncoder().encode(raw).byteLength > MAX_SAVE_BYTES) {
@@ -88,6 +93,7 @@ export function createPersistenceClient({
         );
       }
     }
+    recoveryStatus = recovered.migrated ? "migrated" : "valid";
     return recovered.state;
   }
 
@@ -118,6 +124,9 @@ export function createPersistenceClient({
   return Object.freeze({
     get mode() {
       return mode;
+    },
+    get recoveryStatus() {
+      return recoveryStatus;
     },
     async load() {
       let response;
@@ -156,6 +165,7 @@ export function createPersistenceClient({
         );
       }
       mode = "remote";
+      recoveryStatus = recovered.migrated ? "migrated" : "valid";
       return recovered.state;
     },
     async save(state) {

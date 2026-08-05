@@ -1,13 +1,31 @@
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera.js";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera.js";
+import "@babylonjs/core/Culling/ray.js";
 import { Engine } from "@babylonjs/core/Engines/engine.js";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight.js";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight.js";
 import { SceneLoaderFlags } from "@babylonjs/core/Loading/sceneLoaderFlags.js";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector.js";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js";
 import { Scene } from "@babylonjs/core/scene.js";
 import { createBabylonRenderTileStreamer } from "./babylonRenderTileStreamer.mjs";
+import {
+  createBabylonKenneyCityKit,
+  KENNEY_CITY_KIT_COMMIT,
+} from "./babylonKenneyCityKit.mjs";
+import {
+  KENNEY_DIORAMA_SURFACE_TOP_Y_M,
+  KENNEY_VISUAL_GRID_CELL_M,
+  selectKenneyOverviewFocus,
+} from "./kenneyCityLayout.mjs";
+import {
+  approachOverviewPresentationScale,
+  overviewPresentationScaleForRadius,
+  presentOverviewBounds,
+  presentOverviewPoint,
+  restoreOverviewPoint,
+} from "./overviewPresentationLod.mjs";
 import { createBabylonBuildingSamplePreview } from "./babylonBuildingSamplePreview.mjs";
 import {
   createBabylonDevelopmentVisualPreview,
@@ -47,10 +65,22 @@ import {
   groundAnchorFromRay,
   isOverviewDoubleTap,
   pinchOverviewZoomFactor,
+  panOverviewBetweenAnchors,
   wheelOverviewZoomFactor,
   zoomOverviewTowardAnchor,
 } from "./overviewNavigation.mjs";
 import { resolveScooterDriveInput } from "./scooterInput.mjs";
+import {
+  ambientTrafficPoses,
+  createAmbientTrafficRoutes,
+} from "../game/ambientTraffic.mjs";
+import { createPointRunRoute, pointRunIntent } from "../game/pointRun.mjs";
+import { createBabylonKenneyActors } from "./babylonKenneyActors.mjs";
+import { createBabylonScenicBackdrop } from "./babylonScenicBackdrop.mjs";
+import {
+  playerPresentationScaleForMode,
+  shadowPresentationForMotion,
+} from "./motionPresentation.mjs";
 import {
   createWorldProductCatalog,
   selectWorldTileProducts,
@@ -64,17 +94,57 @@ import { fetchVerifiedRequiredWorldArtifacts } from "./worldArtifactLoading.mjs"
 const LABEL_EDGE_PADDING_PX = 12;
 const ROAD_LABEL_HEIGHT_M = 1.35;
 const PLACE_LABEL_HEIGHT_M = 4.5;
-const EYE_HEIGHT_M = 1.68;
+const WALKING_CAMERA_EYE_HEIGHT_M = 1.9;
+const WALKING_CAMERA_FORWARD_OFFSET_M = -3.4;
 const POINTER_TURN_RADIANS_PER_PX = 0.006;
 const POINTER_PITCH_RADIANS_PER_PX = 0.004;
 const CHECKPOINT_INTERVAL_SECONDS = 0.25;
 const SOLO_RIDER_ID = "solo-player-v1";
-const MAX_RESIDENT_RENDER_TILES = 12;
-const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_M = 56;
+const MAX_RESIDENT_RENDER_TILES = 24;
+const STARTUP_RENDER_TILE_COUNT = 3;
+const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_M = 135;
+const DEVELOPMENT_VISUAL_INSPECTION_MAX_RADIUS_M = 530;
+const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_PER_SPAN = 3.5;
 const DEVELOPMENT_VISUAL_INSPECTION_ALPHA_RAD = -Math.PI / 4;
 const DEVELOPMENT_VISUAL_INSPECTION_BETA_RAD = 1;
+const PLAYER_FOCUS_RADIUS_M = 96;
+const PLAYER_FOLLOW_STREAMING_DISTANCE_M = 48;
+const OVERVIEW_INITIAL_ALPHA_RAD = -Math.PI / 4;
+const OVERVIEW_INITIAL_BETA_RAD = 0.96;
+const OVERVIEW_INITIAL_RADIUS_M = 800;
+// Keep the source geometry at one metre per unit, but frame enough of the
+// source-backed tabletop that buildings read as a miniature city instead of a
+// street-level massing preview. The longer perspective distance also reduces
+// foreground size distortion while preserving the existing interactive lens.
+const KENNEY_OVERVIEW_GRID_DISTANCE = 56;
+const KENNEY_OVERVIEW_INITIAL_RADIUS_M =
+  KENNEY_OVERVIEW_GRID_DISTANCE * KENNEY_VISUAL_GRID_CELL_M;
+const OVERVIEW_FOV_RAD = 0.35;
+const OVERVIEW_STREAMING_EDGE_INSET_M = 0.001;
 
 SceneLoaderFlags.ShowLoadingScreen = false;
+
+function usesKenneyCityPresentation(manifest) {
+  return (
+    manifest?.recipe?.id === "compact-city-diorama" &&
+    manifest.recipe.version === "1.0.0"
+  );
+}
+
+function overviewHomeRadius(manifest) {
+  return usesKenneyCityPresentation(manifest)
+    ? KENNEY_OVERVIEW_INITIAL_RADIUS_M
+    : OVERVIEW_INITIAL_RADIUS_M;
+}
+
+function kenneyOverviewTarget(semantic, fallbackBounds) {
+  return (
+    selectKenneyOverviewFocus(semantic?.features ?? []) ?? {
+      x: (fallbackBounds.minX + fallbackBounds.maxX) / 2,
+      z: (fallbackBounds.minZ + fallbackBounds.maxZ) / 2,
+    }
+  );
+}
 
 function resolvedWorldManifestUrl(value) {
   if (typeof value !== "string" || value.length === 0 || value.length > 2_048) {
@@ -303,6 +373,8 @@ function createWorldLabels({
   canvas,
   camera: initialCamera,
   engine,
+  enablePlaceSelection = false,
+  productCatalog,
   scene,
   semantic,
   onPlaceSelected = () => {},
@@ -320,32 +392,52 @@ function createWorldLabels({
   }
   layer.replaceChildren();
 
+  const tileOrigin = productCatalog.coordinateSystem.origin;
+  const localTileBounds = new Map(
+    productCatalog.tiles.map((tile) => [
+      tile.id,
+      {
+        minX: tile.bounds.minEastingM - tileOrigin.eastingM,
+        maxX: tile.bounds.maxEastingM - tileOrigin.eastingM,
+        minZ: tileOrigin.northingM - tile.bounds.maxNorthingM,
+        maxZ: tileOrigin.northingM - tile.bounds.minNorthingM,
+      },
+    ]),
+  );
+
   const roadCandidates = roadLabelCandidates(semantic.features ?? []);
-  const placeCandidates = placeLabelCandidates(semantic.features ?? []);
+  const directoryPlaceCandidates = placeLabelCandidates(
+    semantic.features ?? [],
+  );
+  const placeCandidates = directoryPlaceCandidates.filter(
+    ({ featureId }) =>
+      describeWorldAsset(semantic.features ?? [], featureId)?.targetKind ===
+      "building",
+  );
   appendDirectoryItems(
     document.querySelector("[data-world-street-directory]"),
     roadCandidates,
   );
   appendDirectoryItems(
     document.querySelector("[data-world-place-directory]"),
-    placeCandidates,
+    directoryPlaceCandidates,
   );
 
   const fragment = document.createDocumentFragment();
   const labels = [...roadCandidates, ...placeCandidates].map((candidate) => {
     const element = document.createElement(
-      candidate.kind === "place" ? "button" : "span",
+      candidate.kind === "place" && enablePlaceSelection ? "button" : "span",
     );
     element.className = `world-label world-label--${candidate.kind}`;
     element.dataset.labelKind = candidate.kind;
     element.dataset.featureId = candidate.featureId;
     element.lang = candidate.name.locale;
     element.textContent = candidate.name.text;
-    if (candidate.kind === "place") {
+    if (candidate.kind === "place" && enablePlaceSelection) {
       element.type = "button";
       element.setAttribute(
         "aria-label",
-        `Customize the mock building at ${candidate.name.text}`,
+        `Inspect pending visual for ${candidate.name.text}`,
       );
       element.addEventListener("click", (event) => {
         event.preventDefault();
@@ -363,6 +455,30 @@ function createWorldLabels({
 
   let mode = "overview";
   let camera = initialCamera;
+  let visibleTileIds = new Set(localTileBounds.keys());
+  let overviewPresentation = null;
+
+  function displayedPosition(position) {
+    if (mode !== "overview" || !overviewPresentation) return position;
+    const presented = presentOverviewPoint(position, overviewPresentation);
+    return new Vector3(presented.x, presented.y, presented.z);
+  }
+
+  function anchorIsResident(anchor) {
+    for (const tileId of visibleTileIds) {
+      const bounds = localTileBounds.get(tileId);
+      if (
+        bounds &&
+        anchor.position.x >= bounds.minX &&
+        anchor.position.x < bounds.maxX &&
+        anchor.position.z >= bounds.minZ &&
+        anchor.position.z < bounds.maxZ
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   function projectPosition(position, viewport, transform) {
     const projected = Vector3.Project(
@@ -407,10 +523,12 @@ function createWorldLabels({
       const projections = [];
       let hasAnchorInFront = false;
       for (const anchor of anchors) {
-        const toLabel = anchor.position.subtract(cameraPosition);
+        if (!anchorIsResident(anchor)) continue;
+        const position = displayedPosition(anchor.position);
+        const toLabel = position.subtract(cameraPosition);
         if (Vector3.Dot(toLabel, forward) <= 0) continue;
         hasAnchorInFront = true;
-        const screen = projectPosition(anchor.position, viewport, transform);
+        const screen = projectPosition(position, viewport, transform);
         if (
           !screen ||
           screen.depth <= 0 ||
@@ -424,11 +542,9 @@ function createWorldLabels({
         }
         projections.push({
           ...anchor,
+          position,
           screen,
-          distanceSquared: Vector3.DistanceSquared(
-            cameraPosition,
-            anchor.position,
-          ),
+          distanceSquared: Vector3.DistanceSquared(cameraPosition, position),
           centerDistanceSquared:
             (screen.x - width / 2) ** 2 + (screen.y - height / 2) ** 2,
         });
@@ -450,7 +566,10 @@ function createWorldLabels({
     }
 
     visible.sort((left, right) => {
-      if (left.kind !== right.kind) return left.kind === "road" ? -1 : 1;
+      const kindPriority = { player: 0, road: 1, place: 2 };
+      if (left.kind !== right.kind) {
+        return kindPriority[left.kind] - kindPriority[right.kind];
+      }
       if (mode === "street") {
         return left.distanceSquared - right.distanceSquared;
       }
@@ -463,21 +582,29 @@ function createWorldLabels({
     });
 
     const compact = width < 520;
-    const maxPlaces = compact ? (mode === "street" ? 4 : 6) : 12;
+    const maxRoads =
+      mode === "overview" ? (compact ? 3 : 6) : Number.POSITIVE_INFINITY;
+    const maxPlaces =
+      mode === "overview" ? (compact ? 4 : 5) : compact ? 4 : 12;
     const occupied = [];
+    let shownRoads = 0;
     let shownPlaces = 0;
     for (const label of visible) {
+      if (label.kind === "road" && shownRoads >= maxRoads) {
+        hideLabel(label, "road-limit");
+        continue;
+      }
       if (label.kind === "place" && shownPlaces >= maxPlaces) {
         hideLabel(label, "place-limit");
         continue;
       }
       const estimatedWidth = Math.min(
-        compact ? 150 : 210,
-        28 + [...label.name.text].length * (label.kind === "road" ? 8 : 7),
+        compact ? 135 : 185,
+        24 + [...label.name.text].length * (label.kind === "road" ? 7 : 6),
       );
-      const estimatedHeight = label.kind === "road" ? 30 : 27;
+      const estimatedHeight = label.kind === "road" ? 20 : 24;
       const offsets =
-        label.kind === "place"
+        label.kind === "place" || label.kind === "player"
           ? [
               [0, 0],
               [0, -34],
@@ -559,11 +686,22 @@ function createWorldLabels({
       delete label.element.dataset.hiddenReason;
       label.element.hidden = false;
       occupied.push(selected.box);
+      if (label.kind === "road") shownRoads += 1;
       if (label.kind === "place") shownPlaces += 1;
     }
   }
 
   return {
+    setPlayerPose(pose, visible = true) {
+      if (
+        !Number.isFinite(pose?.x) ||
+        !Number.isFinite(pose?.y) ||
+        !Number.isFinite(pose?.z) ||
+        typeof visible !== "boolean"
+      ) {
+        throw new Error("World-label player pose is invalid.");
+      }
+    },
     setCamera(nextCamera) {
       camera = nextCamera;
       update();
@@ -571,6 +709,27 @@ function createWorldLabels({
     setMode(nextMode) {
       mode = nextMode;
       layer.dataset.cameraMode = nextMode;
+      update();
+    },
+    setOverviewPresentation(presentation) {
+      if (
+        presentation !== null &&
+        (!Number.isFinite(presentation?.focus?.x) ||
+          !Number.isFinite(presentation?.focus?.z) ||
+          !Number.isFinite(presentation?.scale) ||
+          presentation.scale <= 0)
+      ) {
+        throw new Error("World-label overview presentation is invalid.");
+      }
+      overviewPresentation = presentation;
+      update();
+    },
+    setVisibleTileIds(tileIds) {
+      visibleTileIds = new Set(
+        Array.isArray(tileIds)
+          ? tileIds.filter((tileId) => localTileBounds.has(tileId))
+          : [],
+      );
       update();
     },
     update,
@@ -592,6 +751,7 @@ export async function createBabylonWorld({
   expectedReleaseId,
   expectedPackId,
   enableCuratorVisualPreview = false,
+  enableAssetSelection = false,
   initialCheckpoint = null,
   initialVehicleFleetCheckpoint = null,
   onPlayerCheckpoint = () => {},
@@ -615,6 +775,9 @@ export async function createBabylonWorld({
   if (typeof enableCuratorVisualPreview !== "boolean") {
     throw new Error("The curator-preview capability flag is invalid.");
   }
+  if (typeof enableAssetSelection !== "boolean") {
+    throw new Error("The asset-selection capability flag is invalid.");
+  }
   let activeControls = validatedControls.settings;
   const engine = new Engine(canvas, true, {
     antialias: true,
@@ -633,20 +796,23 @@ export async function createBabylonWorld({
 
   const overviewCamera = new ArcRotateCamera(
     "overview-camera",
-    -Math.PI / 2,
-    0.18,
-    560,
+    OVERVIEW_INITIAL_ALPHA_RAD,
+    OVERVIEW_INITIAL_BETA_RAD,
+    OVERVIEW_INITIAL_RADIUS_M,
     new Vector3(0, 0, 0),
     scene,
   );
   overviewCamera.lowerRadiusLimit = OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM;
   overviewCamera.upperRadiusLimit = OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM;
+  overviewCamera.minZ = 2;
+  overviewCamera.maxZ = 3_200;
   overviewCamera.lowerBetaLimit = 0.04;
   overviewCamera.upperBetaLimit = Math.PI / 2.05;
   overviewCamera.panningSensibility = 80;
-  overviewCamera.fov = 0.8;
+  overviewCamera.fov = OVERVIEW_FOV_RAD;
   overviewCamera.useInputToRestoreState = false;
   overviewCamera.inputs.removeByType("ArcRotateCameraMouseWheelInput");
+  overviewCamera.inputs.removeByType("ArcRotateCameraKeyboardMoveInput");
   const overviewPointerInput = overviewCamera.inputs.attached.pointers;
   if (overviewPointerInput) {
     overviewPointerInput.pinchZoom = false;
@@ -656,11 +822,11 @@ export async function createBabylonWorld({
 
   const streetCamera = new UniversalCamera(
     "street-camera",
-    new Vector3(0, EYE_HEIGHT_M, 0),
+    new Vector3(0, WALKING_CAMERA_EYE_HEIGHT_M, 0),
     scene,
   );
-  streetCamera.minZ = 0.05;
-  streetCamera.maxZ = 1_200;
+  streetCamera.minZ = 0.25;
+  streetCamera.maxZ = 1_600;
   streetCamera.inertia = 0;
   scene.activeCamera = overviewCamera;
 
@@ -679,6 +845,46 @@ export async function createBabylonWorld({
   sunlight.intensity = 1.35;
   sunlight.diffuse = new Color3(1, 0.94, 0.82);
 
+  function applyScenePresentationMode(nextMode) {
+    const kenneyOverview =
+      usesKenneyCityPresentation(manifest) && nextMode === "overview";
+    if (kenneyOverview) {
+      // Godot's filmic pipeline turns the upstream environment's linear
+      // background into #b2bacc in the checked reference screenshot. Babylon
+      // clears directly into the output buffer, so use that observed output
+      // colour while applying a filmic-like curve to lit scene materials.
+      scene.clearColor = new Color4(178 / 255, 186 / 255, 204 / 255, 1);
+      scene.fogColor = new Color3(178 / 255, 186 / 255, 204 / 255);
+      scene.fogStart = 1_200;
+      scene.fogEnd = 2_200;
+      scene.imageProcessingConfiguration.contrast = 1;
+      scene.imageProcessingConfiguration.exposure = 1.8;
+      scene.imageProcessingConfiguration.toneMappingEnabled = true;
+      scene.imageProcessingConfiguration.toneMappingType = 0;
+      ambientLight.diffuse = new Color3(0.663, 0.694, 0.773);
+      ambientLight.groundColor = new Color3(0.663, 0.694, 0.773);
+      ambientLight.intensity = 0.75;
+      sunlight.direction = new Vector3(-0.582563, -0.766044, 0.271654);
+      sunlight.intensity = 1;
+      sunlight.diffuse = new Color3(1, 1, 1);
+      return;
+    }
+
+    scene.clearColor = new Color4(0.69, 0.84, 0.9, 1);
+    scene.fogColor = new Color3(0.69, 0.84, 0.9);
+    scene.fogStart = 900;
+    scene.fogEnd = 1_400;
+    scene.imageProcessingConfiguration.contrast = 1.08;
+    scene.imageProcessingConfiguration.exposure = 1.04;
+    scene.imageProcessingConfiguration.toneMappingEnabled = false;
+    ambientLight.diffuse = new Color3(1, 1, 1);
+    ambientLight.groundColor = new Color3(0.34, 0.4, 0.36);
+    ambientLight.intensity = 0.92;
+    sunlight.direction = new Vector3(-0.35, -1, 0.28);
+    sunlight.intensity = 1.35;
+    sunlight.diffuse = new Color3(1, 0.94, 0.82);
+  }
+
   let manifest;
   let semantic;
   let navigation;
@@ -687,11 +893,22 @@ export async function createBabylonWorld({
   let productCatalog;
   let renderCatalogBounds;
   let renderTiles;
+  let kenneyCityKit = null;
+  let scenicBackdrop = null;
+  let overviewPresentationRoot = null;
+  let overviewPresentationFocus = Object.freeze({ x: 0, y: 0, z: 0 });
+  let overviewPresentationScale = 1;
+  let kenneyCityKitLoadError = null;
   let renderSelectionSignature = "";
   let renderSelectionSequence = 0;
+  let lastPlayerFollowStreamingPosition = null;
   let movementSession;
+  let pointRunSession = null;
   let vehicleFleetSession;
   let vehicleVisualFactory;
+  let kenneyActors = null;
+  let ambientTrafficRoutes = Object.freeze([]);
+  let cosmeticElapsedSeconds = 0;
   let worldLabels;
   let buildingSamplePreview = null;
   let developmentVisualPreview = null;
@@ -707,6 +924,7 @@ export async function createBabylonWorld({
     canvas.dataset.worldStreamingErrorCount = String(snapshot.errorCount);
     canvas.dataset.worldStreamingTileIds = snapshot.residentTileIds.join(",");
     canvas.dataset.worldStreamingActiveLod = snapshot.activeLodIds.join(",");
+    worldLabels?.setVisibleTileIds(snapshot.residentTileIds);
     if (snapshot.lastError) {
       canvas.dataset.worldStreamingLastError = snapshot.lastError.message;
     } else {
@@ -817,6 +1035,135 @@ export async function createBabylonWorld({
     navigation = JSON.parse(new TextDecoder().decode(navigationBytes));
     collision = JSON.parse(new TextDecoder().decode(collisionBytes));
     tileIndex = JSON.parse(new TextDecoder().decode(tileIndexBytes));
+    if (usesKenneyCityPresentation(manifest)) {
+      const loadedOverviewBounds = createOverviewBounds(tileIndex);
+      const loadedOverviewTarget = kenneyOverviewTarget(
+        semantic,
+        loadedOverviewBounds,
+      );
+      overviewPresentationFocus = Object.freeze({
+        x: loadedOverviewTarget.x,
+        y: 0,
+        z: loadedOverviewTarget.z,
+      });
+      overviewPresentationRoot = new TransformNode(
+        "compact-city-overview-presentation",
+        scene,
+      );
+      overviewPresentationRoot.metadata = Object.freeze({
+        vincityPresentation: "compact-city-overview",
+        canonicalGeometry: false,
+        streetScale: 1,
+      });
+      applyScenePresentationMode("overview");
+      canvas.dataset.shadowStrategy = "disabled-flicker-free";
+      canvas.dataset.shadowCascadeCount = "0";
+      canvas.dataset.shadowStabilized = "false";
+      canvas.dataset.shadowFilter = "none";
+      canvas.dataset.buildingShadowState = "disabled";
+      try {
+        onStatus("Loading the exact Kenney CC0 city models…");
+        kenneyCityKit = await createBabylonKenneyCityKit({
+          scene,
+          semantic,
+          baseUrl: window.location.href,
+          presentationRoot: overviewPresentationRoot,
+        });
+        const kitSnapshot = kenneyCityKit.getSnapshot();
+        canvas.dataset.kenneyCityKitState = kitSnapshot.state;
+        canvas.dataset.kenneyCityKitMode = kitSnapshot.mode;
+        canvas.dataset.kenneyCityKitCommit = KENNEY_CITY_KIT_COMMIT;
+        canvas.dataset.kenneyCityKitInstanceCount = String(
+          kitSnapshot.instanceCount,
+        );
+        canvas.dataset.kenneyCityKitNatureInstanceCount = String(
+          kitSnapshot.natureInstanceCount,
+        );
+        canvas.dataset.kenneySkyState = kitSnapshot.skyState;
+        canvas.dataset.kenneyCityKitTemplateCount = String(
+          kitSnapshot.templateCount,
+        );
+        canvas.dataset.kenneyVisualGridCellM = String(
+          kitSnapshot.visualGridCellM,
+        );
+        canvas.dataset.kenneyTabletopSurfaceState = "overview-depth-separated";
+        canvas.dataset.kenneyTabletopSurfaceTopM = String(
+          KENNEY_DIORAMA_SURFACE_TOP_Y_M,
+        );
+        canvas.dataset.kenneyCameraGridDistance = String(
+          KENNEY_OVERVIEW_GRID_DISTANCE,
+        );
+        canvas.dataset.kenneySkyVisibility =
+          kitSnapshot.skyState === "ready" ? "hidden-overview" : "unavailable";
+      } catch (caught) {
+        kenneyCityKitLoadError = normalizedError(caught);
+        console.error(
+          "Vincity retained its canonical building shells because the Kenney presentation failed.",
+          kenneyCityKitLoadError,
+        );
+        canvas.dataset.kenneyCityKitState = "error";
+        canvas.dataset.kenneyCityKitMode = "unavailable";
+        canvas.dataset.kenneyCityKitCommit = KENNEY_CITY_KIT_COMMIT;
+        canvas.dataset.kenneyCityKitInstanceCount = "0";
+        canvas.dataset.kenneyCityKitNatureInstanceCount = "0";
+        canvas.dataset.kenneySkyState = "error";
+        canvas.dataset.kenneyCityKitTemplateCount = "0";
+        canvas.dataset.kenneyVisualGridCellM = "0";
+        canvas.dataset.kenneyCameraGridDistance = "0";
+        canvas.dataset.kenneyTabletopSurfaceState = "unavailable";
+        canvas.dataset.kenneyTabletopSurfaceTopM = "0";
+        canvas.dataset.kenneySkyVisibility = "unavailable";
+        canvas.dataset.kenneyCityKitLastError = kenneyCityKitLoadError.message;
+      }
+    } else {
+      canvas.dataset.kenneyCityKitState = "unavailable";
+      canvas.dataset.kenneyCityKitMode = "unavailable";
+      canvas.dataset.kenneyCityKitInstanceCount = "0";
+      canvas.dataset.kenneyCityKitNatureInstanceCount = "0";
+      canvas.dataset.kenneySkyState = "unavailable";
+      canvas.dataset.kenneyCityKitTemplateCount = "0";
+      canvas.dataset.kenneyVisualGridCellM = "0";
+      canvas.dataset.kenneyCameraGridDistance = "0";
+      canvas.dataset.kenneyTabletopSurfaceState = "unavailable";
+      canvas.dataset.kenneyTabletopSurfaceTopM = "0";
+      canvas.dataset.kenneySkyVisibility = "unavailable";
+    }
+    if (usesKenneyCityPresentation(manifest)) {
+      try {
+        scenicBackdrop = createBabylonScenicBackdrop({
+          scene,
+          semantic,
+          presentationRoot: overviewPresentationRoot,
+        });
+        const scenicSnapshot = scenicBackdrop.getSnapshot();
+        canvas.dataset.scenicBackdropState = scenicSnapshot.state;
+        canvas.dataset.scenicSeaState = scenicSnapshot.seaState;
+        canvas.dataset.scenicMountainCount = String(
+          scenicSnapshot.mountainCount,
+        );
+        canvas.dataset.scenicGeographicTruth = String(
+          scenicSnapshot.geographicTruth,
+        );
+      } catch (caught) {
+        const scenicError = normalizedError(caught);
+        console.error(
+          "Vincity retained the verified city without its presentation-only scenic backdrop.",
+          scenicError,
+        );
+        scenicBackdrop?.dispose();
+        scenicBackdrop = null;
+        canvas.dataset.scenicBackdropState = "error";
+        canvas.dataset.scenicSeaState = "unavailable";
+        canvas.dataset.scenicMountainCount = "0";
+        canvas.dataset.scenicGeographicTruth = "false";
+        canvas.dataset.scenicBackdropLastError = scenicError.message;
+      }
+    } else {
+      canvas.dataset.scenicBackdropState = "unavailable";
+      canvas.dataset.scenicSeaState = "unavailable";
+      canvas.dataset.scenicMountainCount = "0";
+      canvas.dataset.scenicGeographicTruth = "false";
+    }
     if (manifest.developmentVisualPreview) {
       try {
         const developmentVisualCatalogue =
@@ -832,6 +1179,7 @@ export async function createBabylonWorld({
           catalogue: developmentVisualCatalogue,
           semantic,
           onChange: publishDevelopmentVisualSnapshot,
+          presentationRoot: overviewPresentationRoot,
         });
         publishDevelopmentVisualSnapshot(
           developmentVisualPreview.getSnapshot(),
@@ -875,6 +1223,7 @@ export async function createBabylonWorld({
           catalogue: curatorVisualCatalogue,
           semantic,
           onChange: publishCuratorVisualSnapshot,
+          presentationRoot: overviewPresentationRoot,
         });
         publishCuratorVisualSnapshot(curatorVisualPreview.getSnapshot());
       } catch (caught) {
@@ -920,22 +1269,44 @@ export async function createBabylonWorld({
       manifestUrl: activeManifestUrl,
       maxConcurrent: 3,
       maxResident: MAX_RESIDENT_RENDER_TILES,
+      presentationRoot: overviewPresentationRoot,
+      ...(kenneyCityKit
+        ? {
+            configureContainer: (container) =>
+              kenneyCityKit.prepareRenderTile(container),
+          }
+        : {}),
       onChange: publishStreamingSnapshot,
     });
     const initialSelection = selectWorldTileProducts({
       catalog: productCatalog,
       view: {
         mode: "overview",
-        focus: movementSession.state.position,
+        focus: usesKenneyCityPresentation(manifest)
+          ? {
+              crs: "EPSG:32649",
+              eastingM:
+                manifest.coordinateSystem.origin.eastingM +
+                overviewPresentationFocus.x,
+              northingM:
+                manifest.coordinateSystem.origin.northingM -
+                overviewPresentationFocus.z,
+            }
+          : movementSession.state.position,
         bounds: renderCatalogBounds,
       },
     });
+    // Decode one concurrent batch around the initial composition. The app
+    // applies the active camera mode after the first complete city frame; that
+    // mode selection schedules the remaining visible overview products.
     const initialProducts = initialSelection.desired.slice(
       0,
-      MAX_RESIDENT_RENDER_TILES,
+      STARTUP_RENDER_TILE_COUNT,
     );
     if (initialProducts.length === 0) {
-      throw new Error("Downtown preview has no render tiles at the spawn.");
+      throw new Error(
+        "Downtown preview has no render tiles at the initial composition.",
+      );
     }
     renderSelectionSignature = initialProducts
       .map(({ residencyKey }) => residencyKey)
@@ -946,6 +1317,7 @@ export async function createBabylonWorld({
     canvas.dataset.worldStreamingSkippedCount = String(
       initialSelection.desired.length - initialProducts.length,
     );
+    canvas.dataset.worldStreamingStartupCount = String(initialProducts.length);
     const initialStreaming =
       await renderTiles.setDesiredProducts(initialProducts);
     if (initialStreaming.residentCount === 0) {
@@ -954,7 +1326,12 @@ export async function createBabylonWorld({
           "No verified downtown render tile could be loaded.",
       );
     }
-    vehicleVisualFactory = createBabylonVehicleVisualFactory(scene);
+    canvas.dataset.worldStreamingStartupResidentCount = String(
+      initialStreaming.residentCount,
+    );
+    vehicleVisualFactory = createBabylonVehicleVisualFactory(scene, {
+      presentationRoot: overviewPresentationRoot,
+    });
     for (const vehicle of vehicleFleetSession.state.vehicles) {
       const visualProfile = WORLD_VEHICLE_ARCHETYPES[vehicle.archetypeId];
       vehicleVisualFactory.create({
@@ -963,10 +1340,51 @@ export async function createBabylonWorld({
         variant: visualProfile.visualVariant,
       });
     }
+    ambientTrafficRoutes = createAmbientTrafficRoutes(navigation, {
+      vehicleCount: 8,
+      seed: `${manifest.releaseId}:${manifest.packId}:ambient-traffic-v1`,
+    });
+    try {
+      const car = vehicleFleetSession.state.vehicles.find(
+        ({ archetypeId }) => archetypeId === "car",
+      );
+      kenneyActors = await createBabylonKenneyActors({
+        scene,
+        baseUrl: window.location.href,
+        presentationRoot: overviewPresentationRoot,
+        drivableCarVisual: car ? vehicleVisualFactory.get(car.vehicleId) : null,
+        trafficRoutes: ambientTrafficRoutes,
+      });
+      const actorSnapshot = kenneyActors.getSnapshot();
+      canvas.dataset.kenneyActorState = actorSnapshot.state;
+      canvas.dataset.kenneyPlayerCount = String(actorSnapshot.playerCount);
+      canvas.dataset.kenneyCompanionCount = String(
+        actorSnapshot.companionCount,
+      );
+      canvas.dataset.ambientTrafficState = actorSnapshot.state;
+      canvas.dataset.ambientTrafficCount = String(actorSnapshot.trafficCount);
+      canvas.dataset.kenneyDrivableCarReplaced = String(
+        actorSnapshot.drivableCarReplaced,
+      );
+    } catch (caught) {
+      const error = normalizedError(caught);
+      console.error(
+        "Vincity retained safe mock actors after a Kenney actor failure.",
+        error,
+      );
+      canvas.dataset.kenneyActorState = "error";
+      canvas.dataset.kenneyCompanionCount = "0";
+      canvas.dataset.ambientTrafficState = "error";
+      canvas.dataset.ambientTrafficCount = "0";
+      canvas.dataset.kenneyDrivableCarReplaced = "false";
+      canvas.dataset.kenneyActorLastError = error.message;
+    }
     worldLabels = createWorldLabels({
       canvas,
       camera: overviewCamera,
       engine,
+      enablePlaceSelection: enableAssetSelection,
+      productCatalog,
       scene,
       semantic,
       onPlaceSelected: (featureId) => {
@@ -974,19 +1392,24 @@ export async function createBabylonWorld({
         if (selected) publishAssetDescriptor(selected);
       },
     });
+    worldLabels.setVisibleTileIds(initialStreaming.residentTileIds);
     buildingSamplePreview = createBabylonBuildingSamplePreview({
       scene,
       semantic,
+      presentationRoot: overviewPresentationRoot,
     });
     canvas.dataset.worldReleaseId = manifest.releaseId;
     canvas.dataset.worldPackId = manifest.packId;
   } catch (caught) {
     const error = normalizedError(caught);
     console.error("Vincity could not load the verified world pack.", error);
+    kenneyActors?.dispose();
     vehicleVisualFactory?.dispose();
     buildingSamplePreview?.dispose();
     developmentVisualPreview?.dispose();
     curatorVisualPreview?.dispose();
+    scenicBackdrop?.dispose();
+    kenneyCityKit?.dispose();
     renderTiles?.dispose();
     scene.dispose();
     engine.dispose();
@@ -1010,8 +1433,82 @@ export async function createBabylonWorld({
   let overviewNativeDoubleClickSuppressedUntilMs = 0;
   let overviewInteractionSequence = 0;
   let selectionGesture = null;
-  let pendingSelectionTimer = null;
   let fixedStepAccumulator = 0;
+
+  function overviewPresentation() {
+    return {
+      focus: overviewPresentationFocus,
+      scale: overviewPresentationScale,
+    };
+  }
+
+  function canonicalLocalOverviewTarget() {
+    const target = overviewCamera.getTarget();
+    if (!overviewPresentationRoot || mode !== "overview") {
+      return { x: target.x, y: target.y, z: target.z };
+    }
+    return restoreOverviewPoint(target, overviewPresentation());
+  }
+
+  function currentOverviewBounds() {
+    return overviewPresentationRoot
+      ? presentOverviewBounds(overviewBounds, overviewPresentation())
+      : overviewBounds;
+  }
+
+  function applyOverviewPresentationScale(
+    scale,
+    { preserveCanonicalTarget = true } = {},
+  ) {
+    if (!Number.isFinite(scale) || scale < 0.1 || scale > 1) {
+      throw new Error("Overview presentation scale must be from 0.1 to 1.");
+    }
+    if (!overviewPresentationRoot) {
+      overviewPresentationScale = 1;
+      return;
+    }
+    const canonicalTarget = preserveCanonicalTarget
+      ? canonicalLocalOverviewTarget()
+      : null;
+    overviewPresentationScale = scale;
+    overviewPresentationRoot.scaling.set(scale, scale, scale);
+    overviewPresentationRoot.position.set(
+      overviewPresentationFocus.x * (1 - scale),
+      0,
+      overviewPresentationFocus.z * (1 - scale),
+    );
+    worldLabels?.setOverviewPresentation(overviewPresentation());
+    if (canonicalTarget && mode === "overview") {
+      const presentedTarget = presentOverviewPoint(
+        canonicalTarget,
+        overviewPresentation(),
+      );
+      overviewCamera.setTarget(
+        new Vector3(presentedTarget.x, 0, presentedTarget.z),
+        false,
+        false,
+        true,
+      );
+    }
+    canvas.dataset.overviewPresentationScale = scale.toFixed(4);
+    canvas.dataset.overviewLayoutScale = scale.toFixed(4);
+  }
+
+  if (usesKenneyCityPresentation(manifest)) {
+    const homeTarget = kenneyOverviewTarget(semantic, overviewBounds);
+    overviewCamera.setTarget(new Vector3(homeTarget.x, 0, homeTarget.z));
+    overviewCamera.radius = overviewHomeRadius(manifest);
+    overviewPresentationScale = overviewPresentationScaleForRadius(
+      overviewCamera.radius,
+    );
+    applyOverviewPresentationScale(overviewPresentationScale, {
+      preserveCanonicalTarget: false,
+    });
+    canvas.dataset.overviewPresentationTargetScale =
+      overviewPresentationScale.toFixed(4);
+    canvas.dataset.overviewPresentationLod = "camera-distance-layout";
+    canvas.dataset.overviewPresentationScope = "complete-city-layout";
+  }
   let checkpointAccumulator = 0;
   let checkpointDirty = false;
   let reverseBrakeNeedsRelease = false;
@@ -1023,13 +1520,6 @@ export async function createBabylonWorld({
       callback(value);
     } catch (error) {
       console.error(`Vincity ${label} callback failed.`, error);
-    }
-  }
-
-  function clearPendingSelection() {
-    if (pendingSelectionTimer !== null) {
-      window.clearTimeout(pendingSelectionTimer);
-      pendingSelectionTimer = null;
     }
   }
 
@@ -1058,8 +1548,17 @@ export async function createBabylonWorld({
       scene.activeCamera,
       false,
     );
+    const presentedOrigin = {
+      x: ray.origin.x,
+      y: ray.origin.y,
+      z: ray.origin.z,
+    };
+    const origin =
+      mode === "overview" && overviewPresentationRoot
+        ? restoreOverviewPoint(presentedOrigin, overviewPresentation())
+        : presentedOrigin;
     return {
-      origin: { x: ray.origin.x, y: ray.origin.y, z: ray.origin.z },
+      origin,
       direction: {
         x: ray.direction.x,
         y: ray.direction.y,
@@ -1086,13 +1585,22 @@ export async function createBabylonWorld({
       (Math.max(0, Math.min(rectangle.height, clientY - rectangle.top)) /
         rectangle.height) *
       engine.getRenderHeight();
-    const result = scene.pick(
-      x,
-      y,
-      (mesh) => Boolean(mesh.metadata?.vincityVehiclePickProxy),
-      false,
-      scene.activeCamera,
-    );
+    let result;
+    try {
+      result = scene.pick(
+        x,
+        y,
+        (mesh) => Boolean(mesh.metadata?.vincityVehiclePickProxy),
+        false,
+        scene.activeCamera,
+      );
+      delete canvas.dataset.vehiclePickLastError;
+    } catch (caught) {
+      const error = normalizedError(caught);
+      canvas.dataset.vehiclePickLastError = error.message;
+      console.error("Vincity vehicle picking failed.", error);
+      return false;
+    }
     const metadata = result?.pickedMesh?.metadata?.vincityVehiclePickProxy;
     if (!result?.hit || !metadata?.vehicleId) {
       if (selectedVehicleId) {
@@ -1103,6 +1611,7 @@ export async function createBabylonWorld({
       return false;
     }
     selectedVehicleId = metadata.vehicleId;
+    clearPointRun("selected-vehicle");
     canvas.dataset.selectedVehicleId = selectedVehicleId;
     syncVehicleVisuals();
     updatePlayerReadout();
@@ -1121,10 +1630,11 @@ export async function createBabylonWorld({
   }
 
   function publishAssetDescriptor(selected) {
+    clearPointRun("selected-asset");
     if (selected.targetKind !== "building" || !selected.targetFeatureId) {
       notify(
         onStatus,
-        "Choose a building or a mapped place inside a building to customize it.",
+        "Choose a building or a mapped place inside a building to inspect its pending visual.",
         "status",
       );
       return;
@@ -1145,32 +1655,163 @@ export async function createBabylonWorld({
   }
 
   function publishAssetSelection(clientX, clientY) {
-    pendingSelectionTimer = null;
-    const ray = screenRay(clientX, clientY);
-    const selected = selectWorldAssetFromRay(semantic.features, ray, {
-      pointRadiusM:
-        mode === "overview"
-          ? Math.max(4, Math.min(18, overviewCamera.radius * 0.025))
-          : 3,
-    });
-    if (selected) publishAssetDescriptor(selected);
+    if (enableAssetSelection) {
+      const ray = screenRay(clientX, clientY);
+      const selected = selectWorldAssetFromRay(semantic.features, ray, {
+        pointRadiusM:
+          mode === "overview"
+            ? Math.max(4, Math.min(18, overviewCamera.radius * 0.025))
+            : 3,
+      });
+      if (selected) {
+        canvas.dataset.lastTapAction = "asset";
+        publishAssetDescriptor(selected);
+        return;
+      }
+    }
+    const target = pointRunGroundTarget(clientX, clientY);
+    if (target) {
+      canvas.dataset.lastTapAction = "ground";
+      startPointRun(target);
+    } else {
+      canvas.dataset.lastTapAction = "no-ground";
+    }
   }
 
-  function scheduleAssetSelection(event, delayMs) {
-    clearPendingSelection();
+  function publishTapSelection(event) {
     const { clientX, clientY } = event;
-    pendingSelectionTimer = window.setTimeout(
-      () => publishAssetSelection(clientX, clientY),
-      delayMs,
-    );
+    try {
+      publishAssetSelection(clientX, clientY);
+      delete canvas.dataset.tapSelectionLastError;
+    } catch (caught) {
+      const error = normalizedError(caught);
+      canvas.dataset.tapSelectionLastError = error.message;
+      console.error("Vincity tap selection failed.", error);
+    }
+  }
+
+  function clearPointRun(state = "idle") {
+    pointRunSession = null;
+    canvas.dataset.pointRunState = state;
+    delete canvas.dataset.pointRunWaypoint;
+    if (state === "idle" || state.startsWith("selected")) {
+      delete canvas.dataset.pointRunTargetX;
+      delete canvas.dataset.pointRunTargetZ;
+      delete canvas.dataset.pointRunWaypointCount;
+    }
+  }
+
+  function pointRunGroundTarget(clientX, clientY) {
+    let target = null;
+    if (mode === "overview") {
+      const presented = overviewGroundAnchor(clientX, clientY);
+      target = overviewPresentationRoot
+        ? restoreOverviewPoint(presented, overviewPresentation())
+        : presented;
+    } else {
+      const ray = screenRay(clientX, clientY);
+      if (!ray || ray.direction.y >= -1e-6) return null;
+      const distanceM = -ray.origin.y / ray.direction.y;
+      if (!Number.isFinite(distanceM) || distanceM < 0) return null;
+      target = {
+        x: ray.origin.x + ray.direction.x * distanceM,
+        z: ray.origin.z + ray.direction.z * distanceM,
+      };
+    }
+    if (!Number.isFinite(target?.x) || !Number.isFinite(target?.z)) return null;
+    const position = {
+      eastingM: movementSession.origin.eastingM + target.x,
+      northingM: movementSession.origin.northingM - target.z,
+      elevationM: currentPose().y,
+    };
+    const bounds = movementSession.rules.safeBounds;
+    if (
+      position.eastingM < bounds.minEastingM ||
+      position.eastingM > bounds.maxEastingM ||
+      position.northingM < bounds.minNorthingM ||
+      position.northingM > bounds.maxNorthingM
+    ) {
+      return null;
+    }
+    return target;
+  }
+
+  function startPointRun(target) {
+    if (transport !== "walking") return false;
+    const route = createPointRunRoute({
+      start: currentPose(),
+      target,
+      roadGraph: navigation.roadGraph,
+    });
+    if (route.status === "unreachable") {
+      clearPointRun("unreachable");
+      notify(
+        onStatus,
+        "That location is not connected by a walking route.",
+        "status",
+      );
+      return false;
+    }
+    if (route.status === "arrived") {
+      clearPointRun("arrived");
+      return true;
+    }
+    pressedKeys.clear();
+    pressedTouchActions.clear();
+    pointRunSession = { route, waypointIndex: 0 };
+    const destination = route.destination;
+    canvas.dataset.pointRunState = "running";
+    canvas.dataset.pointRunTargetX = destination.x.toFixed(2);
+    canvas.dataset.pointRunTargetZ = destination.z.toFixed(2);
+    canvas.dataset.pointRunWaypointCount = String(route.waypoints.length);
+    canvas.dataset.pointRunWaypoint = "1";
+    return true;
+  }
+
+  function activePointRunIntent() {
+    while (pointRunSession) {
+      const { route, waypointIndex } = pointRunSession;
+      const target = route.waypoints[waypointIndex];
+      const intent = pointRunIntent({
+        pose: currentPose(),
+        target,
+        fixedStepSeconds: movementSession.rules.fixedStepSeconds,
+        turnSpeedRadPerSecond: movementSession.rules.turnSpeedRadPerSecond,
+      });
+      if (intent.status !== "arrived") return intent;
+      const nextIndex = waypointIndex + 1;
+      if (nextIndex >= route.waypoints.length) {
+        clearPointRun("arrived");
+        return null;
+      }
+      pointRunSession = { route, waypointIndex: nextIndex };
+      canvas.dataset.pointRunWaypoint = String(nextIndex + 1);
+    }
+    return null;
   }
 
   function canonicalOverviewFocus() {
-    const target = overviewCamera.getTarget();
-    return {
-      crs: "EPSG:32649",
+    const target = canonicalLocalOverviewTarget();
+    const canonicalTarget = {
       eastingM: manifest.coordinateSystem.origin.eastingM + target.x,
       northingM: manifest.coordinateSystem.origin.northingM - target.z,
+    };
+    return {
+      crs: "EPSG:32649",
+      eastingM: Math.max(
+        renderCatalogBounds.minEastingM + OVERVIEW_STREAMING_EDGE_INSET_M,
+        Math.min(
+          renderCatalogBounds.maxEastingM - OVERVIEW_STREAMING_EDGE_INSET_M,
+          canonicalTarget.eastingM,
+        ),
+      ),
+      northingM: Math.max(
+        renderCatalogBounds.minNorthingM + OVERVIEW_STREAMING_EDGE_INSET_M,
+        Math.min(
+          renderCatalogBounds.maxNorthingM - OVERVIEW_STREAMING_EDGE_INSET_M,
+          canonicalTarget.northingM,
+        ),
+      ),
     };
   }
 
@@ -1182,7 +1823,14 @@ export async function createBabylonWorld({
     const projectedHalfHeightM =
       overviewCamera.radius * Math.tan(overviewCamera.fov / 2) * 1.5;
     const minimumHalfExtentM = productCatalog.grid.tileSizeM * 0.75;
-    const halfHeightM = Math.max(minimumHalfExtentM, projectedHalfHeightM);
+    const canonicalScale =
+      mode === "overview" && overviewPresentationRoot
+        ? overviewPresentationScale
+        : 1;
+    const halfHeightM = Math.max(
+      minimumHalfExtentM,
+      projectedHalfHeightM / canonicalScale,
+    );
     const halfWidthM = Math.max(minimumHalfExtentM, halfHeightM * aspect);
     return {
       crs: "EPSG:32649",
@@ -1211,9 +1859,11 @@ export async function createBabylonWorld({
             },
       activeResidencyKeys,
     });
+    const effectiveFocusTileId =
+      selection.focusTileId || selection.desired[0]?.tileId || null;
     canvas.dataset.worldStreamingMode = nextMode;
     canvas.dataset.worldStreamingFocusTileId =
-      selection.focusTileId || "outside-release";
+      effectiveFocusTileId || "outside-release";
     canvas.dataset.worldStreamingSelectionReason = reason;
     if (overviewBounds) {
       canvas.dataset.worldStreamingMinEastingM =
@@ -1294,11 +1944,40 @@ export async function createBabylonWorld({
 
   function syncOverviewData() {
     const state = overviewState();
+    const bounds = currentOverviewBounds();
     canvas.dataset.overviewTargetXM = state.target.x.toFixed(2);
     canvas.dataset.overviewTargetZM = state.target.z.toFixed(2);
     canvas.dataset.overviewRadiusM = state.radiusM.toFixed(2);
     canvas.dataset.overviewAlphaRad = overviewCamera.alpha.toFixed(5);
     canvas.dataset.overviewBetaRad = overviewCamera.beta.toFixed(5);
+    canvas.dataset.overviewFovRad = overviewCamera.fov.toFixed(5);
+    canvas.dataset.overviewMinXM = bounds.minX.toFixed(2);
+    canvas.dataset.overviewMaxXM = bounds.maxX.toFixed(2);
+    canvas.dataset.overviewMinZM = bounds.minZ.toFixed(2);
+    canvas.dataset.overviewMaxZM = bounds.maxZ.toFixed(2);
+    const canonicalTarget = canonicalLocalOverviewTarget();
+    canvas.dataset.overviewCanonicalTargetXM = canonicalTarget.x.toFixed(2);
+    canvas.dataset.overviewCanonicalTargetZM = canonicalTarget.z.toFixed(2);
+  }
+
+  function updateOverviewPresentationLod(deltaSeconds) {
+    if (!overviewPresentationRoot) return;
+    const targetScale =
+      mode === "overview"
+        ? overviewPresentationScaleForRadius(overviewCamera.radius)
+        : 1;
+    const nextScale = approachOverviewPresentationScale({
+      currentScale: overviewPresentationScale,
+      targetScale,
+      deltaSeconds,
+    });
+    if (Math.abs(nextScale - overviewPresentationScale) > 1e-6) {
+      applyOverviewPresentationScale(nextScale);
+    }
+    canvas.dataset.overviewPresentationScale =
+      overviewPresentationScale.toFixed(4);
+    canvas.dataset.overviewLayoutScale = overviewPresentationScale.toFixed(4);
+    canvas.dataset.overviewPresentationTargetScale = targetScale.toFixed(4);
   }
 
   function emitOverviewCameraChange(interaction, anchor) {
@@ -1306,6 +1985,7 @@ export async function createBabylonWorld({
     syncOverviewData();
     canvas.dataset.overviewInteraction = interaction;
     canvas.dataset.overviewGesture = interaction;
+    canvas.dataset.overviewFollowState = "free";
     canvas.dataset.overviewInteractionSequence = String(
       overviewInteractionSequence,
     );
@@ -1349,9 +2029,10 @@ export async function createBabylonWorld({
 
   function constrainOverviewCamera() {
     const current = overviewState();
+    const bounds = currentOverviewBounds();
     const constrained = clampOverviewState({
       ...current,
-      bounds: overviewBounds,
+      bounds,
       minRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM,
       maxRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM,
     });
@@ -1411,7 +2092,7 @@ export async function createBabylonWorld({
       fallbackDistanceM:
         overviewCamera.radius *
         OVERVIEW_NAVIGATION_DEFAULTS.groundRayFallbackRadiusFactor,
-      bounds: overviewBounds,
+      bounds: currentOverviewBounds(),
     });
   }
 
@@ -1421,7 +2102,7 @@ export async function createBabylonWorld({
       ...overviewState(),
       anchor,
       zoomFactor,
-      bounds: overviewBounds,
+      bounds: currentOverviewBounds(),
       minRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM,
       maxRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM,
     });
@@ -1434,7 +2115,7 @@ export async function createBabylonWorld({
       radiusM: overviewCamera.radius,
       anchor,
       zoomFactor: OVERVIEW_NAVIGATION_DEFAULTS.doubleFocusZoomFactor,
-      bounds: overviewBounds,
+      bounds: currentOverviewBounds(),
       minRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM,
       maxRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM,
     });
@@ -1459,8 +2140,8 @@ export async function createBabylonWorld({
   function overviewDoubleClick(event) {
     if (mode !== "overview" || event.button !== 0) return;
     event.preventDefault();
-    clearPendingSelection();
     if (event.timeStamp <= overviewNativeDoubleClickSuppressedUntilMs) return;
+    clearPointRun("manual-camera");
     focusOverviewAt(event.clientX, event.clientY, "double-click");
   }
 
@@ -1478,12 +2159,15 @@ export async function createBabylonWorld({
       startY: event.clientY,
       startTimeMs: event.timeStamp,
       moved: false,
+      suppressPanUntilLift: false,
+      groundAnchor: overviewGroundAnchor(event.clientX, event.clientY),
     });
     if (overviewTouchPointers.size >= 2) {
       const [left, right] = overviewTouchPair();
       overviewPinchDistancePx = Math.hypot(right.x - left.x, right.y - left.y);
       for (const pointer of overviewTouchPointers.values()) {
         overviewSuppressedTapPointers.add(pointer.pointerId);
+        pointer.suppressPanUntilLift = true;
       }
       event.preventDefault();
     }
@@ -1499,7 +2183,27 @@ export async function createBabylonWorld({
     ) {
       pointer.moved = true;
     }
-    if (overviewTouchPointers.size < 2) return;
+    if (overviewTouchPointers.size === 1) {
+      if (pointer.suppressPanUntilLift) {
+        event.preventDefault();
+        return;
+      }
+      if (!pointer.moved) return;
+      const currentAnchor = overviewGroundAnchor(pointer.x, pointer.y);
+      const nextState = panOverviewBetweenAnchors({
+        ...overviewState(),
+        previousAnchor: pointer.groundAnchor,
+        currentAnchor,
+        bounds: currentOverviewBounds(),
+        minRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM,
+        maxRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM,
+      });
+      applyOverviewState(nextState, "pan", currentAnchor);
+      pointer.groundAnchor = overviewGroundAnchor(pointer.x, pointer.y);
+      overviewSuppressedTapPointers.add(pointer.pointerId);
+      event.preventDefault();
+      return;
+    }
     const [left, right] = overviewTouchPair();
     const distancePx = Math.hypot(right.x - left.x, right.y - left.y);
     if (
@@ -1528,6 +2232,10 @@ export async function createBabylonWorld({
     overviewTouchPointers.delete(event.pointerId);
     overviewSuppressedTapPointers.delete(event.pointerId);
     if (overviewTouchPointers.size < 2) overviewPinchDistancePx = null;
+    if (overviewTouchPointers.size === 1) {
+      const [remaining] = overviewTouchPointers.values();
+      remaining.groundAnchor = overviewGroundAnchor(remaining.x, remaining.y);
+    }
     if (
       cancelled ||
       suppressTap ||
@@ -1551,7 +2259,7 @@ export async function createBabylonWorld({
       event.preventDefault();
       overviewLastTap = null;
       overviewNativeDoubleClickSuppressedUntilMs = event.timeStamp + 500;
-      clearPendingSelection();
+      clearPointRun("manual-camera");
       focusOverviewAt(event.clientX, event.clientY, "double-tap");
       return "double-tap";
     } else {
@@ -1590,14 +2298,14 @@ export async function createBabylonWorld({
     const vehicle = currentVehicle();
     return vehicle
       ? WORLD_VEHICLE_ARCHETYPES[vehicle.archetypeId].cameraEyeHeightM
-      : EYE_HEIGHT_M;
+      : WALKING_CAMERA_EYE_HEIGHT_M;
   }
 
   function currentCameraForwardOffsetM() {
     const vehicle = currentVehicle();
     return vehicle
       ? WORLD_VEHICLE_ARCHETYPES[vehicle.archetypeId].cameraForwardOffsetM
-      : 0;
+      : WALKING_CAMERA_FORWARD_OFFSET_M;
   }
 
   function nearestVehicleForPlayer() {
@@ -1653,6 +2361,82 @@ export async function createBabylonWorld({
     canvas.dataset.cameraYawRad = yawRad.toFixed(6);
     canvas.dataset.cameraForwardLocalX = (-Math.sin(yawRad)).toFixed(6);
     canvas.dataset.cameraForwardLocalZ = (-Math.cos(yawRad)).toFixed(6);
+  }
+
+  function syncOverviewCameraToPlayer({ radiusM = null } = {}) {
+    if (mode !== "overview") return null;
+    const pose = currentPose();
+    const position = currentPosition();
+    const wasFollowingPlayer = canvas.dataset.overviewFollowState === "player";
+    const target = overviewPresentationRoot
+      ? presentOverviewPoint(pose, overviewPresentation())
+      : pose;
+    overviewCamera.inertialPanningX = 0;
+    overviewCamera.inertialPanningY = 0;
+    overviewCamera.setTarget(
+      new Vector3(target.x, 0, target.z),
+      false,
+      false,
+      true,
+    );
+    if (Number.isFinite(radiusM)) overviewCamera.radius = radiusM;
+    constrainOverviewCamera();
+    syncOverviewData();
+    canvas.dataset.overviewFollowState = "player";
+    const streamingDistanceM = lastPlayerFollowStreamingPosition
+      ? Math.hypot(
+          position.eastingM - lastPlayerFollowStreamingPosition.eastingM,
+          position.northingM - lastPlayerFollowStreamingPosition.northingM,
+        )
+      : Number.POSITIVE_INFINITY;
+    if (
+      !wasFollowingPlayer ||
+      streamingDistanceM >= PLAYER_FOLLOW_STREAMING_DISTANCE_M
+    ) {
+      scheduleRenderSelection("overview", position, "player-follow");
+      lastPlayerFollowStreamingPosition = position;
+    }
+    return target;
+  }
+
+  function syncActivePlayerCamera() {
+    if (mode === "overview") syncOverviewCameraToPlayer();
+    else syncStreetCamera();
+  }
+
+  function syncCosmeticActors(deltaSeconds = 0) {
+    const walkingPose = movementLocalPose(
+      movementSession.state,
+      movementSession.origin,
+    );
+    worldLabels?.setPlayerPose(walkingPose, transport === "walking");
+    const playerPresentationScale = playerPresentationScaleForMode(mode);
+    canvas.dataset.playerPresentationScale = playerPresentationScale.toFixed(2);
+    if (!kenneyActors) return;
+    cosmeticElapsedSeconds += Math.max(0, Math.min(deltaSeconds, 0.1));
+    const player = {
+      ...walkingPose,
+      headingRad: movementSession.state.headingRad,
+      motion: movementSession.state.movement.mode,
+    };
+    kenneyActors.update({
+      player,
+      traffic: ambientTrafficPoses(
+        ambientTrafficRoutes,
+        cosmeticElapsedSeconds,
+      ),
+      walking: transport === "walking",
+      playerPresentationScale,
+    });
+  }
+
+  function syncMotionShadowPresentation() {
+    const presentation = shadowPresentationForMotion({
+      transport,
+      motion: movementSession.state.movement.mode,
+    });
+    canvas.dataset.shadowMotionState = presentation.state;
+    canvas.dataset.shadowDarkness = presentation.darkness.toFixed(2);
   }
 
   function currentExplorationCheckpoint() {
@@ -1791,7 +2575,7 @@ export async function createBabylonWorld({
         ? "blocked"
         : "limited";
       syncVehicleVisuals();
-      syncStreetCamera();
+      syncActivePlayerCamera();
       updatePlayerReadout();
       return false;
     }
@@ -1894,6 +2678,7 @@ export async function createBabylonWorld({
   }
 
   function toggleVehicle() {
+    clearPointRun("vehicle-action");
     if (transport === "walking") {
       const selected = selectedEntryVehicle();
       const entered = dispatchWorldVehicleFleet(vehicleFleetSession, {
@@ -1956,7 +2741,7 @@ export async function createBabylonWorld({
     checkpointDirty = true;
     clearInput();
     syncVehicleVisuals();
-    syncStreetCamera();
+    syncActivePlayerCamera();
     updatePlayerReadout({ checkpoint: true });
     checkpointDirty = false;
     checkpointAccumulator = 0;
@@ -1964,6 +2749,7 @@ export async function createBabylonWorld({
   }
 
   function resetPlayer() {
+    clearPointRun("reset");
     const walkingChanged = applyMovement({
       schemaVersion: 1,
       type: "player.reset",
@@ -1982,7 +2768,7 @@ export async function createBabylonWorld({
     pendingPointerTurnRad = 0;
     streetPitch = 0;
     syncVehicleVisuals();
-    syncStreetCamera();
+    syncActivePlayerCamera();
     updatePlayerReadout({
       checkpoint: walkingChanged || fleetChanged || transportChanged,
     });
@@ -1999,7 +2785,7 @@ export async function createBabylonWorld({
   }
 
   function keyDown(event) {
-    if (mode !== "street" || editableTarget(event.target)) return;
+    if (editableTarget(event.target)) return;
     const mapped = mapPressedCodesToActions(activeControls, [event.code], mode);
     if (!mapped.ok || mapped.actions.length === 0) return;
     event.preventDefault();
@@ -2016,21 +2802,18 @@ export async function createBabylonWorld({
       return;
     }
     if (mapped.actions.includes("switch-street")) return;
+    clearPointRun("manual-input");
     pressedKeys.add(event.code);
   }
 
   function keyUp(event) {
     if (!pressedKeys.has(event.code)) return;
     pressedKeys.delete(event.code);
-    const mapped = mapPressedCodesToActions(
-      activeControls,
-      pressedKeys,
-      "street",
-    );
+    const mapped = mapPressedCodesToActions(activeControls, pressedKeys, mode);
     if (mapped.ok && !mapped.actions.includes("reverse-brake")) {
       reverseBrakeNeedsRelease = false;
     }
-    if (mode === "street") event.preventDefault();
+    event.preventDefault();
   }
 
   function clearInput() {
@@ -2045,18 +2828,15 @@ export async function createBabylonWorld({
     pointerId = null;
     delete canvas.dataset.lookState;
     selectionGesture = null;
-    clearPendingSelection();
     clearOverviewInput();
   }
 
   function pointerDown(event) {
-    clearPendingSelection();
     if (event.button === 0 && event.isPrimary !== false) {
       selectionGesture = {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
-        timeMs: event.timeStamp,
         moved: false,
       };
     }
@@ -2085,6 +2865,7 @@ export async function createBabylonWorld({
       ) > 7
     ) {
       selectionGesture.moved = true;
+      clearPointRun("manual-camera");
     }
     if (mode === "overview") {
       overviewPointerMove(event);
@@ -2111,8 +2892,7 @@ export async function createBabylonWorld({
     const selectionTap =
       selectionGesture?.pointerId === event.pointerId &&
       !selectionGesture.moved &&
-      event.type !== "pointercancel" &&
-      event.timeStamp - selectionGesture.timeMs <= 600;
+      event.type !== "pointercancel";
     if (selectionGesture?.pointerId === event.pointerId) {
       selectionGesture = null;
     }
@@ -2123,10 +2903,7 @@ export async function createBabylonWorld({
       );
       if (selectionTap && touchResult !== "double-tap") {
         if (!selectVehicleAt(event.clientX, event.clientY)) {
-          scheduleAssetSelection(
-            event,
-            event.pointerType === "touch" ? 340 : 260,
-          );
+          publishTapSelection(event);
         }
       }
       if (event.pointerType === "touch") {
@@ -2142,7 +2919,7 @@ export async function createBabylonWorld({
     previousPointer = null;
     delete canvas.dataset.lookState;
     if (selectionTap && !selectVehicleAt(event.clientX, event.clientY)) {
-      scheduleAssetSelection(event, 0);
+      publishTapSelection(event);
     }
   }
 
@@ -2154,17 +2931,23 @@ export async function createBabylonWorld({
 
   function simulateMovementStep() {
     let changed = false;
-    const mapped = mapPressedCodesToActions(
-      activeControls,
-      pressedKeys,
-      "street",
-    );
+    const mapped = mapPressedCodesToActions(activeControls, pressedKeys, mode);
     const actions = [
       ...(mapped.ok ? mapped.actions : []),
       ...pressedTouchActions,
     ];
+    const hasManualMovement = actions.some((action) =>
+      ["forward", "reverse-brake", "turn-left", "turn-right"].includes(action),
+    );
+    if (hasManualMovement && pointRunSession) {
+      clearPointRun("manual-input");
+    }
+    const pointIntent =
+      transport === "walking" && !hasManualMovement
+        ? activePointRunIntent()
+        : null;
     const keyboardTurn = movementAxis(actions, "turn-right", "turn-left");
-    let turnAxis = keyboardTurn;
+    let turnAxis = pointIntent?.turnAxis || keyboardTurn;
     if (turnAxis === 0 && Math.abs(pendingPointerTurnRad) > 1e-6) {
       const maximumTurn =
         movementSession.rules.turnSpeedRadPerSecond *
@@ -2182,17 +2965,26 @@ export async function createBabylonWorld({
     }
 
     if (transport === "walking") {
-      const walkAxis = movementAxis(actions, "forward", "reverse-brake");
+      const walkAxis =
+        pointIntent?.runAxis ||
+        movementAxis(actions, "forward", "reverse-brake");
       if (walkAxis !== 0) {
-        changed =
-          applyMovement({
-            schemaVersion: 1,
-            type:
-              walkAxis > 0 && actions.includes("sprint")
-                ? "player.sprint"
-                : "player.walk",
-            axis: walkAxis,
-          }) || changed;
+        const moved = applyMovement({
+          schemaVersion: 1,
+          type:
+            walkAxis > 0 && (pointIntent || actions.includes("sprint"))
+              ? "player.sprint"
+              : "player.walk",
+          axis: walkAxis,
+        });
+        changed = moved || changed;
+        if (
+          pointIntent &&
+          !moved &&
+          canvas.dataset.movementState === "blocked"
+        ) {
+          clearPointRun("blocked");
+        }
       } else if (
         turnAxis === 0 &&
         movementSession.state.movement.mode !== "stopped"
@@ -2233,7 +3025,7 @@ export async function createBabylonWorld({
     }
 
     if (changed) {
-      syncStreetCamera();
+      syncActivePlayerCamera();
       updatePlayerReadout();
     }
     if (checkpointDirty) {
@@ -2247,10 +3039,6 @@ export async function createBabylonWorld({
   }
 
   function updateMovement() {
-    if (mode !== "street") {
-      fixedStepAccumulator = 0;
-      return;
-    }
     fixedStepAccumulator += Math.min(engine.getDeltaTime() / 1_000, 0.1);
     let steps = 0;
     while (
@@ -2264,7 +3052,14 @@ export async function createBabylonWorld({
   }
 
   const renderFrame = () => {
+    const deltaSeconds = Math.min(
+      Math.max(engine.getDeltaTime() / 1_000, 0),
+      0.1,
+    );
     updateMovement();
+    updateOverviewPresentationLod(deltaSeconds);
+    syncCosmeticActors(deltaSeconds);
+    syncMotionShadowPresentation();
     scene.render();
     worldLabels.update();
   };
@@ -2280,6 +3075,11 @@ export async function createBabylonWorld({
       );
     });
   engine.runRenderLoop(renderFrame);
+  await scene.whenReadyAsync();
+  await new Promise((resolve) => {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+  });
+  canvas.dataset.firstCityFrameState = "ready";
   const resize = () => {
     engine.resize();
     streetCamera.fov = canvas.clientWidth < 520 ? 1.08 : 0.88;
@@ -2312,7 +3112,8 @@ export async function createBabylonWorld({
     ) {
       throw new Error("Unknown vehicle touch control.");
     }
-    if (pressed && mode === "street") pressedTouchActions.add(action);
+    if (pressed) clearPointRun("manual-input");
+    if (pressed) pressedTouchActions.add(action);
     else pressedTouchActions.delete(action);
     if (
       action === "reverse-brake" &&
@@ -2353,13 +3154,19 @@ export async function createBabylonWorld({
       Math.max(...points.map(({ z }) => z)) -
         Math.min(...points.map(({ z }) => z)),
     );
+    const presentationTarget = overviewPresentationRoot
+      ? presentOverviewPoint(target, overviewPresentation())
+      : target;
     const nextState = clampOverviewState({
-      target,
+      target: presentationTarget,
       radiusM: Math.max(
         DEVELOPMENT_VISUAL_INSPECTION_RADIUS_M,
-        Math.min(220, buildingSpanM * 1.45),
+        Math.min(
+          DEVELOPMENT_VISUAL_INSPECTION_MAX_RADIUS_M,
+          buildingSpanM * DEVELOPMENT_VISUAL_INSPECTION_RADIUS_PER_SPAN,
+        ),
       ),
-      bounds: overviewBounds,
+      bounds: currentOverviewBounds(),
       minRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM,
       maxRadiusM: OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM,
     });
@@ -2367,7 +3174,7 @@ export async function createBabylonWorld({
     overviewCamera.inertialBetaOffset = 0;
     overviewCamera.alpha = DEVELOPMENT_VISUAL_INSPECTION_ALPHA_RAD;
     overviewCamera.beta = DEVELOPMENT_VISUAL_INSPECTION_BETA_RAD;
-    applyOverviewState(nextState, interaction, target);
+    applyOverviewState(nextState, interaction, presentationTarget);
     return true;
   }
 
@@ -2378,36 +3185,83 @@ export async function createBabylonWorld({
     return focusBuilding(featureId, "development-visual-focus");
   }
 
+  function focusPlayer() {
+    const target = syncOverviewCameraToPlayer({
+      radiusM: PLAYER_FOCUS_RADIUS_M,
+    });
+    if (!target) return false;
+    emitOverviewCameraChange("player-focus", target);
+    canvas.dataset.overviewFollowState = "player";
+    return true;
+  }
+
   function setMode(nextMode) {
     if (!["overview", "street"].includes(nextMode)) {
       throw new Error(`Unknown camera mode: ${nextMode}.`);
     }
-    if (mode === "street" && nextMode !== "street" && checkpointDirty) {
+    if (mode !== nextMode && checkpointDirty) {
       updatePlayerReadout({ checkpoint: true });
       checkpointDirty = false;
       checkpointAccumulator = 0;
     }
     mode = nextMode;
+    const kenneySnapshot = kenneyCityKit?.setMode(mode);
+    if (kenneySnapshot) {
+      canvas.dataset.kenneyCityKitMode = kenneySnapshot.mode;
+      canvas.dataset.kenneyTabletopSurfaceState =
+        mode === "street" ? "hidden-street" : "overview-depth-separated";
+      canvas.dataset.kenneySkyVisibility =
+        kenneySnapshot.skyState === "ready"
+          ? mode === "street"
+            ? "street-background"
+            : "hidden-overview"
+          : "unavailable";
+    }
+    applyScenePresentationMode(mode);
     clearInput();
     if (mode === "street") {
+      applyOverviewPresentationScale(1, {
+        preserveCanonicalTarget: false,
+      });
       overviewCamera.detachControl();
       streetCamera.fov = canvas.clientWidth < 520 ? 1.08 : 0.88;
       syncStreetCamera();
       scene.activeCamera = streetCamera;
       worldLabels.setCamera(streetCamera);
+      canvas.dataset.overviewFollowState = "inactive";
     } else {
       const pose = currentPose();
-      const target = new Vector3(pose.x, 0, pose.z);
+      const kenneyTarget = kenneyOverviewTarget(semantic, overviewBounds);
+      const target = usesKenneyCityPresentation(manifest)
+        ? new Vector3(kenneyTarget.x, 0, kenneyTarget.z)
+        : new Vector3(pose.x, 0, pose.z);
+      overviewCamera.inertialAlphaOffset = 0;
+      overviewCamera.inertialBetaOffset = 0;
+      overviewCamera.alpha = OVERVIEW_INITIAL_ALPHA_RAD;
+      overviewCamera.beta = OVERVIEW_INITIAL_BETA_RAD;
       overviewCamera.setTarget(target);
-      overviewCamera.setPosition(new Vector3(pose.x, 550, pose.z - 100));
+      overviewCamera.radius = overviewHomeRadius(manifest);
       constrainOverviewCamera();
+      if (overviewPresentationRoot) {
+        overviewPresentationScale = overviewPresentationScaleForRadius(
+          overviewCamera.radius,
+        );
+        applyOverviewPresentationScale(overviewPresentationScale, {
+          preserveCanonicalTarget: false,
+        });
+        canvas.dataset.overviewPresentationTargetScale =
+          overviewPresentationScale.toFixed(4);
+      }
       scene.activeCamera = overviewCamera;
       overviewCamera.attachControl(canvas, true);
       worldLabels.setCamera(overviewCamera);
+      canvas.dataset.overviewFollowState = "free";
+      lastPlayerFollowStreamingPosition = currentPosition();
     }
+    canvas.dataset.shadowCameraMode = mode;
     canvas.dataset.cameraMode = mode;
     canvas.dataset.transport = transport;
-    canvas.dataset.movementState = mode === "street" ? "idle" : "paused";
+    canvas.dataset.movementState = "idle";
     worldLabels.setMode(mode);
     syncOverviewData();
     scheduleRenderSelection(
@@ -2418,16 +3272,17 @@ export async function createBabylonWorld({
     updatePlayerReadout();
   }
 
-  canvas.dataset.overviewMinXM = overviewBounds.minX.toFixed(2);
-  canvas.dataset.overviewMaxXM = overviewBounds.maxX.toFixed(2);
-  canvas.dataset.overviewMinZM = overviewBounds.minZ.toFixed(2);
-  canvas.dataset.overviewMaxZM = overviewBounds.maxZ.toFixed(2);
+  canvas.dataset.overviewCanonicalMinXM = overviewBounds.minX.toFixed(2);
+  canvas.dataset.overviewCanonicalMaxXM = overviewBounds.maxX.toFixed(2);
+  canvas.dataset.overviewCanonicalMinZM = overviewBounds.minZ.toFixed(2);
+  canvas.dataset.overviewCanonicalMaxZM = overviewBounds.maxZ.toFixed(2);
   canvas.dataset.overviewMinRadiusM =
     OVERVIEW_NAVIGATION_DEFAULTS.minRadiusM.toFixed(2);
   canvas.dataset.overviewMaxRadiusM =
     OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM.toFixed(2);
   syncOverviewData();
   syncVehicleVisuals();
+  syncCosmeticActors();
   syncStreetCamera();
   updatePlayerReadout({
     checkpoint:
@@ -2571,6 +3426,7 @@ export async function createBabylonWorld({
     },
     focusDevelopmentVisual,
     focusBuilding,
+    focusPlayer,
     resetPlayer,
     setControls,
     setMode,
@@ -2594,10 +3450,13 @@ export async function createBabylonWorld({
       );
       engine.stopRenderLoop(renderFrame);
       worldLabels.dispose();
+      kenneyActors?.dispose();
       vehicleVisualFactory.dispose();
       buildingSamplePreview?.dispose();
       developmentVisualPreview?.dispose();
       curatorVisualPreview?.dispose();
+      scenicBackdrop?.dispose();
+      kenneyCityKit?.dispose();
       renderTiles.dispose();
       scene.dispose();
       engine.dispose();

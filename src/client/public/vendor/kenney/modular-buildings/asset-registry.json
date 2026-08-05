@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-modular-buildings-2.1-47e1614686b4",
+  "kit": {
+    "name": "Modular Buildings",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/modular-buildings",
+    "pageDeclaredVersion": "2.1",
+    "pageDeclaredFileCount": 100,
+    "pageDeclaredCategory": "3D"
+  },
+  "source": {
+    "archiveUrl": "https://kenney.nl/media/pages/assets/modular-buildings/3253b4219a-1707397411/kenney_modular-buildings.zip",
+    "archiveBytes": 1825490,
+    "archiveSha256": "47e1614686b4c0fe55190e88b22ff2b8b10935edf61f37f478a9b6a99477edc6",
+    "archiveGlbCount": 108,
+    "archiveLicenseDeclaredVersion": "2.1",
+    "archiveLicenseCreationTime": "08-02-2024 14:01",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 720,
+      "sha256": "84002607f647b608c2861d8413bd9136a36d4063d74bf1af79347e3a012abeb5",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1177,
+    "sha256": "1b8dd001a976be089a55eda3de08fb3eac4224ae30a16093b70f531ca6b90026"
+  },
+  "usage": {
+    "role": "complete-generic-building-cosmetic-templates",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "Source-derived building footprints only; templates cannot replace canonical dimensions or imply a surveyed facade."
+  },
+  "assets": [
+    {
+      "id": "building-sample-house-a",
+      "path": "models/building-sample-house-a.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-one-storey-rowhouse",
+      "mediaType": "model/gltf-binary",
+      "bytes": 28336,
+      "sha256": "28fae63b748ee8610174092c1d648a2b913a0c5f1ba07426656571766c69b415",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5478213429450989, 0, -1.0000001192092896],
+        "max": [0.5478214621543884, 1.1437499523162842, 1]
+      }
+    },
+    {
+      "id": "building-sample-house-b",
+      "path": "models/building-sample-house-b.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-two-storey-rowhouse",
+      "mediaType": "model/gltf-binary",
+      "bytes": 33788,
+      "sha256": "6c00dc5fcd4552dbad0ef5850265a7741ed20b943929df0a9cd2bdef92e34228",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5456427335739136, 0, -1.100000023841858],
+        "max": [0.5456427335739136, 1.9812500476837158, 1.100000023841858]
+      }
+    },
+    {
+      "id": "building-sample-house-c",
+      "path": "models/building-sample-house-c.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-wide-two-storey-building",
+      "mediaType": "model/gltf-binary",
+      "bytes": 31552,
+      "sha256": "66e3c287792b84559af4c1de4cd42ca7ca3230c0a4f0bade5a92c42a3ef31f95",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-1.0000001192092896, 0, -1.100000023841858],
+        "max": [1.0000001192092896, 1.9812500476837158, 1.100000023841858]
+      }
+    },
+    {
+      "id": "building-sample-tower-a",
+      "path": "models/building-sample-tower-a.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-midrise-tower-with-awning",
+      "mediaType": "model/gltf-binary",
+      "bytes": 35256,
+      "sha256": "e44adf48cbde19f84d579fbd492664e4b39e39f96cad234bbd6d5758f83f89a6",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.550000011920929, 0, -0.550000011920929],
+        "max": [0.550000011920929, 2.5, 0.7000000476837158]
+      }
+    },
+    {
+      "id": "building-sample-tower-b",
+      "path": "models/building-sample-tower-b.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-low-midrise-tower",
+      "mediaType": "model/gltf-binary",
+      "bytes": 28904,
+      "sha256": "b7360904ab4a6e26098b4ae6f761a6a98022c851faf04ea7760a0ef11328c704",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.550000011920929, -2.255973158774445e-17, -0.550000011920929],
+        "max": [0.550000011920929, 1.8875000476837158, 0.7000000476837158]
+      }
+    },
+    {
+      "id": "building-sample-tower-c",
+      "path": "models/building-sample-tower-c.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-tall-tower-with-awning",
+      "mediaType": "model/gltf-binary",
+      "bytes": 33964,
+      "sha256": "46c3f2133649fb92b5fb70768f8e409fb560797375be9453de8154d69e63b8f8",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.550000011920929, -3.5193181343055793e-15, -0.550000011920929
+        ],
+        "max": [0.550000011920929, 3.137500047683716, 0.725000262260437]
+      }
+    },
+    {
+      "id": "building-sample-tower-d",
+      "path": "models/building-sample-tower-d.glb",
+      "kind": "building-template",
+      "semanticCategory": "complete-slender-tall-tower",
+      "mediaType": "model/gltf-binary",
+      "bytes": 44856,
+      "sha256": "7d9604a6890872e785da67135faf498ea27ad538f4dc2cceae45d761f3e9e8b7",
+      "dependencies": ["colormap"],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.550000011920929, 0, -0.550000011920929],
+        "max": [0.550000011920929, 3.762500047683716, 0.550000011920929]
+      }
+    },
+    {
+      "id": "colormap",
+      "path": "models/Textures/colormap.png",
+      "kind": "palette-texture",
+      "semanticCategory": "shared-model-palette",
+      "mediaType": "image/png",
+      "bytes": 7529,
+      "sha256": "66fd49be148f32e88f6c8cace67120250d1943a7856601158ad0ff24651db0b0",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "indexed"
+      }
+    }
+  ]
+}

@@ -8,6 +8,9 @@ const CACHE_PREFIX = "vincity-world-pack-v1";
 const READY_MARKER_PATH = "/.vincity/offline-pack-ready-v1";
 const MAX_ARTIFACTS = 512;
 const MAX_PACK_BYTES = 64 * 1024 * 1024;
+const ARTIFACT_BATCH_SIZE = 16;
+const COMPATIBILITY_RENDER_ARTIFACT_ID = "render-glb";
+const STREAMED_RENDER_ARTIFACT_PREFIX = "render-street-lod0-";
 const IDENTIFIER_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA256_PATTERN = /^sha256:([a-f0-9]{64})$/;
 
@@ -43,8 +46,8 @@ function validatedManifest(input, manifestUrl) {
   const packRoot = new URL("./", manifestAddress);
   const seenIds = new Set();
   const seenUrls = new Set();
-  let totalBytes = 0;
-  const artifacts = manifest.artifacts.map((artifact) => {
+  let declaredBytes = 0;
+  const declaredArtifacts = manifest.artifacts.map((artifact) => {
     const digestMatch = SHA256_PATTERN.exec(artifact?.digest || "");
     if (
       typeof artifact?.id !== "string" ||
@@ -74,8 +77,11 @@ function validatedManifest(input, manifestUrl) {
     }
     seenIds.add(artifact.id);
     seenUrls.add(url.href);
-    totalBytes += artifact.bytes;
-    if (!Number.isSafeInteger(totalBytes) || totalBytes > MAX_PACK_BYTES) {
+    declaredBytes += artifact.bytes;
+    if (
+      !Number.isSafeInteger(declaredBytes) ||
+      declaredBytes > MAX_PACK_BYTES
+    ) {
       fail(
         "offline_pack_budget_exceeded",
         `Offline packs may contain at most ${MAX_PACK_BYTES} bytes.`,
@@ -88,6 +94,18 @@ function validatedManifest(input, manifestUrl) {
       digest: digestMatch[1],
     };
   });
+  const hasStreamedRenderTiles = declaredArtifacts.some(({ id }) =>
+    id.startsWith(STREAMED_RENDER_ARTIFACT_PREFIX),
+  );
+  const artifacts = hasStreamedRenderTiles
+    ? declaredArtifacts.filter(
+        ({ id }) => id !== COMPATIBILITY_RENDER_ARTIFACT_ID,
+      )
+    : declaredArtifacts;
+  const totalBytes = artifacts.reduce(
+    (total, artifact) => total + artifact.bytes,
+    0,
+  );
 
   return deepFreeze({
     manifest,
@@ -216,48 +234,79 @@ export function createOfflinePackInstaller({
             totalBytes: pack.totalBytes,
           }),
         );
-        for (const artifact of pack.artifacts) {
-          let artifactResponse;
-          try {
-            artifactResponse = await fetchImpl(artifact.url, {
-              cache: "no-store",
-            });
-          } catch {
-            fail(
-              "offline_artifact_unavailable",
-              `${artifact.id} could not be downloaded.`,
-            );
-          }
-          if (!artifactResponse?.ok) {
-            fail(
-              "offline_artifact_unavailable",
-              `${artifact.id} returned HTTP ${artifactResponse?.status || 0}.`,
-            );
-          }
-          const bytes = await artifactResponse.arrayBuffer();
-          if (bytes.byteLength !== artifact.bytes) {
-            fail(
-              "offline_artifact_integrity_failed",
-              `${artifact.id} failed its byte-size check.`,
-            );
-          }
-          const digest = await sha256Hex(bytes, cryptoImpl);
-          if (digest !== artifact.digest) {
-            fail(
-              "offline_artifact_integrity_failed",
-              `${artifact.id} failed its SHA-256 check.`,
-            );
-          }
-          await cache.put(artifact.url, new Response(bytes, { status: 200 }));
-          downloadedBytes += bytes.byteLength;
-          onProgress(
-            deepFreeze({
-              completed: pack.artifacts.indexOf(artifact) + 1,
-              total: pack.artifacts.length,
-              downloadedBytes,
-              totalBytes: pack.totalBytes,
+        let completed = 0;
+        for (
+          let offset = 0;
+          offset < pack.artifacts.length;
+          offset += ARTIFACT_BATCH_SIZE
+        ) {
+          const batch = pack.artifacts.slice(
+            offset,
+            offset + ARTIFACT_BATCH_SIZE,
+          );
+          const verified = await Promise.allSettled(
+            batch.map(async (artifact) => {
+              let artifactResponse;
+              try {
+                artifactResponse = await fetchImpl(artifact.url, {
+                  cache: "no-store",
+                });
+              } catch {
+                fail(
+                  "offline_artifact_unavailable",
+                  `${artifact.id} could not be downloaded.`,
+                );
+              }
+              if (!artifactResponse?.ok) {
+                fail(
+                  "offline_artifact_unavailable",
+                  `${artifact.id} returned HTTP ${artifactResponse?.status || 0}.`,
+                );
+              }
+              const bytes = await artifactResponse.arrayBuffer();
+              if (bytes.byteLength !== artifact.bytes) {
+                fail(
+                  "offline_artifact_integrity_failed",
+                  `${artifact.id} failed its byte-size check.`,
+                );
+              }
+              const digest = await sha256Hex(bytes, cryptoImpl);
+              if (digest !== artifact.digest) {
+                fail(
+                  "offline_artifact_integrity_failed",
+                  `${artifact.id} failed its SHA-256 check.`,
+                );
+              }
+              return { artifact, bytes };
             }),
           );
+          const failure = verified.find(
+            (result) => result.status === "rejected",
+          );
+          if (failure) throw failure.reason;
+          const stored = await Promise.allSettled(
+            verified.map(async (result) => {
+              if (result.status !== "fulfilled") return;
+              await cache.put(
+                result.value.artifact.url,
+                new Response(result.value.bytes, { status: 200 }),
+              );
+              downloadedBytes += result.value.bytes.byteLength;
+              completed += 1;
+              onProgress(
+                deepFreeze({
+                  completed,
+                  total: pack.artifacts.length,
+                  downloadedBytes,
+                  totalBytes: pack.totalBytes,
+                }),
+              );
+            }),
+          );
+          const storageFailure = stored.find(
+            (result) => result.status === "rejected",
+          );
+          if (storageFailure) throw storageFailure.reason;
         }
 
         const installedAt = now();
@@ -386,4 +435,6 @@ export const OFFLINE_PACK_LIMITS = deepFreeze({
   readyMarkerPath: READY_MARKER_PATH,
   maxArtifacts: MAX_ARTIFACTS,
   maxBytes: MAX_PACK_BYTES,
+  artifactBatchSize: ARTIFACT_BATCH_SIZE,
+  compatibilityRenderArtifactId: COMPATIBILITY_RENDER_ARTIFACT_ID,
 });

@@ -60,7 +60,10 @@ async function baseWorldPack() {
       const sourceBytes = fs.readFileSync(
         path.join(projectRoot, job.source.path),
       );
-      return buildWorldPack({ job, sourceBytes });
+      const buildingSourceBytes = job.buildingSource
+        ? fs.readFileSync(path.join(projectRoot, job.buildingSource.path))
+        : null;
+      return buildWorldPack({ job, sourceBytes, buildingSourceBytes });
     })();
   }
   return basePackPromise;

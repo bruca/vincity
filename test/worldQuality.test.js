@@ -18,7 +18,10 @@ test("downtown pack publishes source-backed orientation and honest quality metri
     ),
   );
   const sourceBytes = fs.readFileSync(path.join(projectRoot, job.source.path));
-  const pack = buildWorldPack({ job, sourceBytes });
+  const buildingSourceBytes = job.buildingSource
+    ? fs.readFileSync(path.join(projectRoot, job.buildingSource.path))
+    : null;
+  const pack = buildWorldPack({ job, sourceBytes, buildingSourceBytes });
   const reportAsset = pack.assets.find(
     ({ extension }) => extension === "report.json",
   );

@@ -1,9 +1,16 @@
 # Creator Foundry contribution slice
 
+> **Retired 2026-08-03:** this document preserves the design and security
+> evidence of an abandoned prototype. The supported client has no photo input,
+> the API returns `410 Gone` before parsing every former contribution route,
+> and none of the workflow below is on the roadmap or release path. The active
+> replacement is the source-driven building catalogue in
+> [requirements](requirements.md) and [roadmap](roadmap.md).
+
 ## 1. Decision and current status
 
-This document records the Creator Foundry product and trust boundary as of
-2026-08-02. The first player-facing slice lets a player click a building or a
+This document records the historical Creator Foundry product and trust boundary
+as of 2026-08-02. The retired player-facing slice let a player click a building or a
 sourced place label, prepare one rights-attested exterior photo, view exactly
 three deterministic local 3D mock styles, and choose one. The chosen style is
 submitted asynchronously, or preserved with the sanitized photo as an

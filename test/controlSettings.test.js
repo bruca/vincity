@@ -322,7 +322,7 @@ test("pressed physical codes map to stable mode-specific semantic actions", asyn
     mapPressedCodesToActions(DEFAULT_CONTROL_SETTINGS, pressed, "overview"),
     {
       ok: true,
-      actions: ["forward", "turn-right"],
+      actions: ["forward", "turn-right", "sprint"],
       error: null,
     },
   );
@@ -369,7 +369,7 @@ test("pressed physical codes map to stable mode-specific semantic actions", asyn
       ["ShiftRight"],
       "overview",
     ).actions,
-    [],
+    ["sprint"],
   );
 
   const invalidMode = mapPressedCodesToActions(

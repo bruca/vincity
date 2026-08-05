@@ -104,6 +104,33 @@ test("double focus centers a bounded anchor and clamps its new radius", async ()
   );
 });
 
+test("one-finger pan keeps the touched ground point under the finger", async () => {
+  const { panOverviewBetweenAnchors } = await overviewModule();
+  const panned = panOverviewBetweenAnchors({
+    target: { x: 10, z: -5 },
+    radiusM: 120,
+    previousAnchor: { x: 30, z: 20 },
+    currentAnchor: { x: 18, z: 32 },
+    bounds: BOUNDS,
+    ...LIMITS,
+  });
+  assert.deepEqual(panned, {
+    target: { x: 22, z: -17 },
+    radiusM: 120,
+  });
+  assert.deepEqual(
+    panOverviewBetweenAnchors({
+      target: { x: 99, z: 79 },
+      radiusM: 120,
+      previousAnchor: { x: 80, z: 70 },
+      currentAnchor: { x: -80, z: -70 },
+      bounds: BOUNDS,
+      ...LIMITS,
+    }),
+    { target: { x: 100, z: 80 }, radiusM: 120 },
+  );
+});
+
 test("ground rays resolve the pointer plane and safely fall back at the horizon", async () => {
   const { groundAnchorFromRay } = await overviewModule();
   assert.deepEqual(

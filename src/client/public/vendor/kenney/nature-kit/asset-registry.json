@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-nature-kit-fa7974a0d342",
+  "kit": {
+    "name": "Nature Kit",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/nature-kit",
+    "pageDeclaredVersion": "1.0",
+    "pageDeclaredFileCount": 330,
+    "pageDeclaredCategory": "3D"
+  },
+  "source": {
+    "archiveUrl": "https://kenney.nl/media/pages/assets/nature-kit/37ac38a37b-1677698939/kenney_nature-kit.zip",
+    "archiveBytes": 10537521,
+    "archiveSha256": "fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d",
+    "archiveGlbCount": 329,
+    "archiveLicenseDeclaredVersion": "2.1",
+    "archiveLicenseCreationTime": "29-04-2020 01:02",
+    "pageArchiveVersionComparison": "mismatch-recorded",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04",
+    "normalization": {
+      "recipeId": "kenney-scene-root-normalization-v1",
+      "change": "Set scene 0 root nodes from [1] to [0] so the referenced node is not simultaneously a child.",
+      "geometryMutation": false,
+      "materialMutation": false,
+      "fileLengthMutation": false
+    }
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 611,
+      "sha256": "cb96b75e3560ac78d7a53ce6f083f4cdb5c53faea6141b62d63458dcfe1e4b9d",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1852,
+    "sha256": "7bf2a9e944dc10b4429efa64cc380a31e18695e6f4253103ee7e845f88a4cb67"
+  },
+  "usage": {
+    "role": "source-eligible-coastal-palm-cosmetics",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "Only a source-backed coastal, beach, or green-space feature may receive a palm instance; the kit cannot create or move a tree observation."
+  },
+  "assets": [
+    {
+      "id": "tree-palm-short",
+      "upstreamModelId": "tree_palmShort",
+      "path": "models/tree_palmShort.glb",
+      "kind": "vegetation-template",
+      "semanticCategory": "coastal-palm-short",
+      "mediaType": "model/gltf-binary",
+      "bytes": 15596,
+      "sha256": "322fc4ca2048e31e076c5818077fe9c2ee3ac09bf26cbf4746643583ba10d8de",
+      "sourceArchivePath": "Models/GLTF format/tree_palmShort.glb",
+      "sourceBytes": 15596,
+      "sourceSha256": "d2526ca31c144a238820aa5c0f6183c5b9cf37fd3cc037932e637cf7c473ba27",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5171644, -0.05, -0.514597654],
+        "max": [0.517164767, 1.00623186, 0.5197315]
+      }
+    },
+    {
+      "id": "tree-palm-tall",
+      "upstreamModelId": "tree_palmTall",
+      "path": "models/tree_palmTall.glb",
+      "kind": "vegetation-template",
+      "semanticCategory": "coastal-palm-tall",
+      "mediaType": "model/gltf-binary",
+      "bytes": 15592,
+      "sha256": "aab26619d9e144670479da5440bfaf41f697d233cfe585722d5abfb0543fd32b",
+      "sourceArchivePath": "Models/GLTF format/tree_palmTall.glb",
+      "sourceBytes": 15592,
+      "sourceSha256": "cbd2c2ea7d0316be7514d44699527c566ce91e0542e8b6c6bf431a155e5655f6",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5171644, -0.05, -0.514597654],
+        "max": [0.517164767, 1.305659, 0.5197315]
+      }
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "registryId": "kenney-cube-pets-2.0-b3bdc99a2ec9",
+  "kit": {
+    "name": "Cube Pets",
+    "creator": "Kenney",
+    "officialPageUrl": "https://kenney.nl/assets/cube-pets",
+    "pageDeclaredVersion": "2.0",
+    "pageDeclaredFileCount": 24,
+    "pageDeclaredCategory": "3D with animation"
+  },
+  "source": {
+    "archiveUrl": "https://kenney.nl/media/pages/assets/cube-pets/44e58e945f-1774520254/kenney_cube-pets_1.0.zip",
+    "archiveBytes": 2812444,
+    "archiveSha256": "b3bdc99a2ec92c687b875718c5d01e9231d2711ed0e2845f295b474bb42a1283",
+    "archiveGlbCount": 24,
+    "archiveLicenseDeclaredVersion": "2.0",
+    "archiveLicenseCreationTime": "26-03-2026 11:16",
+    "archiveIntegrity": "pass",
+    "acquiredOn": "2026-08-04"
+  },
+  "rights": {
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "permissions": {
+      "commercialUse": true,
+      "modify": true,
+      "redistribute": true,
+      "offlineCache": true
+    },
+    "evidence": {
+      "path": "LICENSE.txt",
+      "bytes": 698,
+      "sha256": "73ac1d7002d33d6ec517fd1070ed99c0b58b58b7a41e92e42225cccab6a7c216",
+      "statement": "License: (Creative Commons Zero, CC0)"
+    }
+  },
+  "documentation": {
+    "path": "UPSTREAM_README.md",
+    "bytes": 1156,
+    "sha256": "60ec6d967c37cd15b416338b7499bbc205e8d62b2003d7924532519d42d48c22"
+  },
+  "usage": {
+    "role": "cosmetic-local-companion-templates",
+    "geographicTruth": false,
+    "collision": "none",
+    "authoritativeFor": [],
+    "eligibility": "The dog and cat may be rendered as local cosmetic companions; they cannot establish real animal presence, ownership, collision, or shared-world authority."
+  },
+  "assets": [
+    {
+      "id": "colormap",
+      "path": "models/Textures/colormap.png",
+      "sourceArchivePath": "Models/GLB format/Textures/colormap.png",
+      "kind": "shared-model-texture",
+      "semanticCategory": "cube-pets-colormap",
+      "mediaType": "image/png",
+      "bytes": 10915,
+      "sha256": "2f6d0032e51c2d49b13b8e689d59eb39aa3ee6c32f2a1851213e11fc7593177d",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": null,
+      "pixelDimensions": {
+        "width": 512,
+        "height": 512,
+        "bitDepth": 8,
+        "colorType": "rgba"
+      }
+    },
+    {
+      "id": "animal-dog",
+      "path": "models/animal-dog.glb",
+      "sourceArchivePath": "Models/GLB format/animal-dog.glb",
+      "kind": "animated-companion-template",
+      "semanticCategory": "dog",
+      "mediaType": "model/gltf-binary",
+      "bytes": 119544,
+      "sha256": "c127d71ac8794f9710313bbb44800ae33a79f1182cf5c523c4233cc10a93851f",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.62499998426818, -1.1920928966180355e-8, -0.6250000380835026],
+        "max": [0.6350000061950768, 1.5844366548864135, 0.8755174494424374]
+      }
+    },
+    {
+      "id": "animal-cat",
+      "path": "models/animal-cat.glb",
+      "sourceArchivePath": "Models/GLB format/animal-cat.glb",
+      "kind": "animated-companion-template",
+      "semanticCategory": "cat",
+      "mediaType": "model/gltf-binary",
+      "bytes": 165164,
+      "sha256": "1e73aaf7d497dd7d2946badf92d189d2333f163e66dced91feb446bc9bdee850",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6249999842681788, -1.1920928966180355e-8, -1.1036085391897648
+        ],
+        "max": [0.6250000157318212, 1.7099943874685057, 0.7024125075974972]
+      }
+    }
+  ]
+}

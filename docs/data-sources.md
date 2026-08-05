@@ -21,9 +21,11 @@ Do not use Google as a visual QA surface for copying missing geometry or appeara
 | Category                   | Initial policy                                                                                                                         | Examples of intended use                                                                                                      |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | OpenStreetMap data         | Baseline candidate, with ODbL obligations recorded and honored                                                                         | roads, names, footprints, land use, public POIs                                                                               |
+| Overture Buildings         | Approved for the unpublished v2 density preview after an exact pinned-bbox comparison, per-feature source review, and ODbL handling    | missing building footprints and supported dimensional attributes; never businesses                                            |
+| Geofabrik OSM extracts     | Preferred repeatable acquisition for expansion after exact extract timestamp/checksum registration                                     | offline Vietnam road, place, and building extraction in `world-builder`                                                       |
 | OSM public raster tiles    | Prohibited as production/offline source                                                                                                | none; generate or contract for appropriate tiles                                                                              |
 | Live third-party map tiles | Not used by the game or world builder; require separate review before any future adapter                                               | none in the current preview                                                                                                   |
-| Licensed street imagery    | Optional acquisition input only after item-level terms, privacy, attribution, and output-licence review; never canonical geography     | muted palette and coarse visual-rhythm cues for generic, quarantined building candidates                                      |
+| Licensed street imagery    | Archived experiment; not on the active building pipeline and never canonical geography                                                 | no current release input                                                                                                      |
 | Government/open data       | Candidate only after exact licence review                                                                                              | boundaries, elevation, public parks, transport                                                                                |
 | Commercial data            | Candidate only with a written licence covering all uses                                                                                | imagery, terrain, business or building detail                                                                                 |
 | On-site survey             | Allowed with consent, privacy controls, contributor grant, and provenance                                                              | reviewed widths, accessibility, and authored reference photography; visual contributions alone are not geographic corrections |
@@ -33,9 +35,38 @@ Do not use Google as a visual QA surface for copying missing geometry or appeara
 
 OpenStreetMap data is licensed under ODbL. Follow the [OSM attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines), preserve notices, and review share-alike obligations for derived databases. Do not mix source layers in a way that makes compliance impossible.
 
-The current preview loads only generated, same-origin game assets from the pinned source snapshot. A future live overview adapter would require a separate data, provider-terms, privacy, offline, cost, and architecture review and could never authorize tracing its rendered content.
+The current preview loads only generated world products and registered,
+same-origin game assets tied to the pinned source snapshot. A future live
+overview adapter would require a separate data, provider-terms, privacy,
+offline, cost, and architecture review and could never authorize tracing its
+rendered content.
 
-### 3.1 Licensed street imagery for generic visual candidates
+### 3.1 Source-driven building acquisition
+
+The pilot uses bounded OpenStreetMap Overpass snapshots because Overpass can
+query footprints together with useful semantics such as `height`,
+`building:levels`, `building:part`, `min_height`, roofs, names, addresses, and
+use tags. Public Overpass is an acquisition convenience for small reviewed
+bounds, not a browser/runtime API or the production expansion backend. Exact
+queries, response timestamps, bytes, checksums, bbox, and attribution are
+registered before normalization.
+
+Larger and repeatable expansion uses a date-pinned Geofabrik Vietnam
+`.osm.pbf` extract processed by the finite `world-builder` workload. A pinned
+Overture Buildings release is compared against the same bbox as a separate
+candidate layer. Overture is useful only when it materially improves footprint
+or building-part coverage; its ODbL licence, lower ML-footprint precision in
+the Global South, upstream `sources[]`, stable IDs, geometry conflicts, and
+missing attributes must appear in the comparison report. OSM continues to own
+road/street names and place/occupancy observations. No source is silently
+preferred merely because it has more features.
+
+Canonical semantic, collision, and street-detail products remain in metres.
+Compact low-poly archetypes, Kenney CC0 cosmetic components, and an isometric
+overview are replaceable presentation. They do not turn a procedural roof,
+window, colour, or inferred height into a real-world observation.
+
+### 3.2 Archived licensed-street-imagery experiment
 
 Street-level imagery is neither a map source nor permission to reconstruct a
 building. It may enter only the optional acquisition stage of `world-builder`,
@@ -65,7 +96,7 @@ generic unbranded envelope-bound GLB
 private content-addressed quarantine -> human review -> new release only
 ```
 
-`npm run world:street-imagery` currently uses KartaView. The adapter accepts
+The unsupported historical `npm run world:street-imagery` experiment uses KartaView. The adapter accepts
 only bounded, public, active, provider-blurred Vietnamese JPEG observations
 from the admitted API and CDN origins. It bounds discovery and image bytes,
 checks media signatures and hashes, and does not retain source pixels or image
@@ -75,7 +106,7 @@ gates remain `review`. Zero accepted matches is a successful no-op. The command
 never edits a source layer, world manifest, public catalogue, or published
 `WorldRelease`.
 
-Current source decisions are:
+Historical source decisions were:
 
 | Provider  | Decision                                              | Licence and operational boundary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | --------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -156,26 +187,38 @@ and is paired with the exact query, approved ODbL registry record, and seeded
 job below `data/world/nha-trang-core-v2/`.
 
 This v2 material is an unpublished preview input, not a promoted
-`WorldRelease`. It can be built side-by-side without changing the browser or
-the no-argument v1 build:
+`WorldRelease`. It is the only supported browser and no-argument world-build
+input; the v1 fixture remains historical provenance and cannot be selected at
+runtime:
 
 ```bash
 npm run world:build -- data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json
 ```
 
-The optional licensed-imagery worker accepts the same reviewed job path:
+The v2 density job also pins Overture Buildings release `2026-07-22.0` for the
+same bbox. The 202,863-byte GeoJSON has SHA-256
+`2442d76ee489e623c0436e4c06acf29b3e495e6d49d412f19903f8357f755a28`.
+Its raw extract contains 394 features; release clipping admits 392. Overture's
+OSM-first lineage represents all 65 base OSM building ways, so the versioned
+merge replaces those matches and admits 327 additional footprints without
+dropping an unmatched base building. The semantic product retains the GERS ID,
+dataset release, every upstream dataset/record/confidence entry, ODbL notice,
+and the explicit `overture-osm-first-building-coverage-v1` rule. The quality
+report records zero unresolved base conflicts.
 
-```bash
-npm run world:street-imagery -- data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json
-```
+The registered OSM snapshot also contains the source way tagged
+`natural=beach`; v2 now clips and renders that polygon as canonical sand. It
+does not turn the open coastline line into a guessed ocean polygon. The sea
+continuation and low-poly mountain ring outside the pack are non-pickable,
+non-colliding presentation scenery with `geographicTruth: false`; real terrain
+must wait for a separately licensed and registered elevation source.
 
-Any result from that second command stays private, pending, and unpublished.
-The v2 KartaView registry entry has `candidate` status and no approved release
-artifact. A recorded run at `2026-08-03T01:43:58Z` queried three items, admitted
-one item, matched `osm-way-1050183741-building`, and quarantined one generic
-candidate with no failure. This proves the bounded acquisition-to-quarantine
-path for one observation only; it is not a coverage guarantee, accepted source
-snapshot, reviewed likeness, or published world asset.
+The next acquisition evidence is a Geofabrik extraction recipe for repeatable
+adjacent expansion. It is not an accepted release input until exact source
+files, licence/attribution, per-feature source lineage, conflicts, coverage
+changes, and deterministic output are reviewed.
+The earlier KartaView result remains private historical quarantine evidence and
+is not a world input or active roadmap dependency.
 
 ## 5. Feature provenance
 
@@ -218,6 +261,13 @@ Generated PMTiles, GLB, textures, collision, and navmesh files are build product
 
 Source data will omit widths, lanes, sidewalks, heights, roofs, tree positions, and materials. Versioned rules may infer them, but must never present inference as surveyed fact.
 
+The OSM normalizer preserves the parsed source height and level-count values
+alongside bounded gameplay values. A height above 180 m or a level count above
+256 remains sourced evidence, but its semantic record keeps the explicit cap
+rule and original numeric value, while the world quality report counts the
+capped subset separately. A height calculated from sourced levels remains
+inferred even though its level-count evidence is sourced.
+
 Examples:
 
 - road width may be computed from lane count and road class, with `confidence: "inferred"` and a rule such as `road-width-v1`;
@@ -232,9 +282,12 @@ Deterministically processed, licensed geodata remains canonical. A procedural ru
 
 ## 8. AI World Foundry provenance and approval
 
-The foundation implements provider-neutral generation-request and candidate validation contracts plus deterministic procedural massing/texture recipes. No AI generator adapter, provider, or model has been adopted. `nha-trang-core-v1` has independently content-addressed `street-lod0` render tiles. A separate, explicit development build adds one original code-only GLB façade candidate bound to `osm-way-776833646-building`; the base/production manifest and public asset root contain no candidate descriptor or candidate bytes. The candidate consumes no image or model input, stays inside the source-derived footprint/height envelope, passes pinned GLB, geometry, performance, file-safety, privacy, and code-only similarity gates, and is exposed only through the development build's `developmentVisualPreview` catalogue whose review is `pending` and publication is `not-published`. It is not a promoted release artifact and must be labeled `Technical preview — not approved`. These deterministic procedural products do not change canonical geography or imply exact façade reconstruction. The Foundry's initial role is candidate inference or deterministic procedural generation, not foundation-model training or fine-tuning.
+The foundation implements provider-neutral generation-request and candidate validation contracts plus deterministic procedural massing/texture recipes. No AI generator adapter, provider, or model has been adopted. `nha-trang-core-v2` has independently content-addressed `street-lod0` render tiles and registered CC0 cosmetic art. Its supported development and base manifests contain no generated-candidate descriptor or candidate bytes. Historical code-only façade inspection fixtures remain non-runtime review evidence and are not promoted release artifacts. These deterministic procedural products do not change canonical geography or imply exact façade reconstruction. The Foundry's initial role is candidate inference or deterministic procedural generation, not foundation-model training or fine-tuning.
 
-The Creator Foundry contribution slice is a separate intake layer. It records a release/feature reference, rights attestations, deterministic style and palette inputs, optional public credit, and a digest of separately quarantined media. Its current asynchronous adapter emits only a `mock-generation-plan` with substantive gates left at `review`; it generates no mesh, texture, interior, avatar, pet, tree, or release artifact. Intake never upgrades a photograph into canonical evidence. A factual map correction still requires an approved source or authored-correction workflow and a new release build.
+The retired Creator Foundry intake is not a source layer and accepts no new
+media. Its dormant schemas and private fixtures cannot enter a world build. A
+factual map correction still requires an approved source or authored-correction
+workflow and a new release build.
 
 Each request and candidate must have machine-readable records equivalent to:
 
@@ -363,10 +416,9 @@ A `PlaceAnchor` is an observed fact with a source and time. A `Site` or `Parcel`
 - Do not reproduce logos, uniforms, distinctive interiors, exact storefront art, copyrighted photos, or trade dress without rights.
 - Do not imply that a real business sponsors, owns, approves, or is purchasable through Vincity.
 
-Creator attribution is a separate visual-asset field. When explicitly opted in
-and approved, use `Visual contribution by {displayName}`. Never combine the name
-into the real venue title or describe the contributor as the owner of a place,
-building, land, tenant, trademark, source dataset, or photographed animal.
+Art-asset authorship and source-data attribution remain separate from real
+venue titles. Never describe an asset author as the owner of a place, building,
+land, tenant, trademark, or source dataset.
 
 Public factual names can still create trademark, consumer-confusion, or local-law concerns. The presentation policy must be reviewed before public release.
 
@@ -374,13 +426,12 @@ Public factual names can still create trademark, consumer-confusion, or local-la
 
 Exclude personal routines, unpublished addresses, private access details, faces, licence plates, Wi-Fi identifiers, private security infrastructure, and any source collected without appropriate consent. General public building geometry is not permission to turn a residence into a named gameplay target.
 
-Survey and creator media should be access controlled, minimized, redacted before use, and deleted according to a documented retention policy. The browser contribution boundary decodes, dimension-bounds, and re-encodes supported images before upload so the original EXIF and unnecessary metadata are not transmitted. The server still validates media signatures, byte and quota limits, hashes, session ownership, and deletion; re-encoding and an uploader attestation do not replace malware, face, plate, sensitive-detail, similarity, and human review.
-
-Building reference media must be uploader-owned or authorized, lawfully captured from a public place, and free of bystanders, readable licence plates, private access information, and sensitive geography. One exterior image does not prove hidden façades, exact dimensions, ownership, occupancy, or any interior. A generic generated fit-out must be labeled `mock interior — not surveyed or verified` unless a separate rights-cleared interior survey supports a more specific claim.
-
-Portrait intake is limited to a self portrait or one explicitly consenting adult. Minors, random recognizable people, and photos containing other recognizable people are excluded from the initial workflow. Raw selfies and portraits remain private source inputs, never public hover images; a generated public avatar badge requires separate review and opt-in. Animal and tree photos remain subject to the same ownership, privacy, metadata, and output-review controls.
-
-The development memory quarantine is process-lifetime storage, not a production retention policy. A public service requires a documented retention duration, purpose limitation, least-privilege access and access logs, deletion and backup-expiry behavior, takedown/appeal handling, and a way to withdraw public credit through a replacement release. Published assets must not allow recovery of unnecessary raw imagery or metadata.
+The supported client and API do not accept building photos, portraits, animal
+photos, or tree photos. If survey media is introduced by a future separately
+approved operator workflow, it requires its own access, minimization, privacy,
+rights, retention, deletion, and release decision. A generic fit-out remains
+`mock interior — not surveyed or verified` unless a separately rights-cleared
+interior survey supports a more specific claim.
 
 ## 11. Attribution and distribution
 

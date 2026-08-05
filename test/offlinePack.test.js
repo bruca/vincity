@@ -35,9 +35,11 @@ function adapters(options = {}) {
   const controls = {
     corrupt: false,
     failArtifact: false,
+    yieldArtifact: false,
     failDeleteNames: new Set(),
     ...options,
   };
+  const concurrency = { active: 0, maximum: 0 };
   const fetchImpl = async (url, init) => {
     fetches.push({ url: String(url), init });
     if (String(url).endsWith("manifest.json")) {
@@ -47,6 +49,12 @@ function adapters(options = {}) {
       });
     }
     if (controls.failArtifact) return new Response("no", { status: 503 });
+    concurrency.active += 1;
+    concurrency.maximum = Math.max(concurrency.maximum, concurrency.active);
+    if (controls.yieldArtifact) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    concurrency.active -= 1;
     const bytes = controls.corrupt
       ? Buffer.from("corrupt", "utf8")
       : data.artifactBytes;
@@ -95,6 +103,7 @@ function adapters(options = {}) {
     metadata,
     cacheEntries,
     controls,
+    concurrency,
     fetches,
   };
 }
@@ -136,6 +145,78 @@ test("offline installer verifies and atomically records a world pack", async () 
     [0, 1],
   );
   assert.equal(Object.isFrozen(metadata), true);
+});
+
+test("offline installer downloads a large manifest in strict bounded batches", async () => {
+  const { createOfflinePackInstaller, OFFLINE_PACK_LIMITS } =
+    await import("../src/client/offlinePack.mjs");
+  const ports = adapters({ yieldArtifact: true });
+  ports.data.manifest.artifacts = Array.from({ length: 33 }, (_, index) => ({
+    id: `render-tile-${index}`,
+    url: `objects/tile-${index}.glb`,
+    bytes: ports.data.artifactBytes.length,
+    digest: `sha256:${digest(ports.data.artifactBytes)}`,
+  }));
+  ports.data.manifestBytes = Buffer.from(
+    JSON.stringify(ports.data.manifest),
+    "utf8",
+  );
+  const progress = [];
+  const installer = createOfflinePackInstaller({
+    ...ports,
+    cryptoImpl: webcrypto,
+    now: () => "2026-08-02T12:00:00.000Z",
+  });
+
+  const metadata = await installer.install(
+    "https://vincity.test/worlds/nha-trang-downtown-preview/manifest.json",
+    (value) => progress.push(value),
+  );
+
+  assert.equal(OFFLINE_PACK_LIMITS.artifactBatchSize, 16);
+  assert.equal(ports.concurrency.maximum, 16);
+  assert.equal(metadata.artifactCount, 33);
+  assert.deepEqual(
+    progress.map(({ completed }) => completed),
+    Array.from({ length: 34 }, (_, index) => index),
+  );
+});
+
+test("offline installer omits a tooling-only whole-world GLB when streamed tiles exist", async () => {
+  const { createOfflinePackInstaller, OFFLINE_PACK_LIMITS } =
+    await import("../src/client/offlinePack.mjs");
+  const ports = adapters();
+  ports.data.manifest.artifacts.push({
+    id: "render-street-lod0-utm49n-s128-e0-n0",
+    url: "objects/tile.glb",
+    bytes: ports.data.artifactBytes.length,
+    digest: `sha256:${digest(ports.data.artifactBytes)}`,
+  });
+  ports.data.manifestBytes = Buffer.from(
+    JSON.stringify(ports.data.manifest),
+    "utf8",
+  );
+  const installer = createOfflinePackInstaller({
+    ...ports,
+    cryptoImpl: webcrypto,
+    now: () => "2026-08-02T12:00:00.000Z",
+  });
+
+  const metadata = await installer.install(
+    "https://vincity.test/worlds/nha-trang-downtown-preview/manifest.json",
+  );
+
+  assert.equal(OFFLINE_PACK_LIMITS.compatibilityRenderArtifactId, "render-glb");
+  assert.equal(metadata.artifactCount, 1);
+  assert.equal(metadata.bytes, ports.data.artifactBytes.length);
+  assert.equal(
+    ports.fetches.some(({ url }) => url.endsWith("objects/example.glb")),
+    false,
+  );
+  assert.equal(
+    ports.fetches.some(({ url }) => url.endsWith("objects/tile.glb")),
+    true,
+  );
 });
 
 test("offline installer deletes a partial cache after integrity or network failure", async () => {
@@ -238,6 +319,8 @@ test("offline installer rejects unsafe manifests and unavailable adapters", asyn
   const { createOfflinePackInstaller, OFFLINE_PACK_LIMITS } =
     await import("../src/client/offlinePack.mjs");
   assert.equal(OFFLINE_PACK_LIMITS.maxBytes, 64 * 1024 * 1024);
+  assert.equal(OFFLINE_PACK_LIMITS.artifactBatchSize, 16);
+  assert.equal(OFFLINE_PACK_LIMITS.compatibilityRenderArtifactId, "render-glb");
   assert.throws(
     () =>
       createOfflinePackInstaller({

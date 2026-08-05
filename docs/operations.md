@@ -21,11 +21,36 @@ The browser PWA and immutable release assets are static deployment artifacts, no
 
 Environment boundaries include separate credentials, databases/schemas, object-store prefixes, signing keys, origins, and realm IDs. World assets can be copied by verified content hash; mutable player data cannot be copied from production into lower environments without anonymization and approval.
 
-The current scaffold uses Node.js 24 and npm 11. `npm ci` installs the lockfile. `npm run world:build` stages only the canonical base preview closure, while `npm run world:build:development` stages the separate development closure containing the unapproved deterministic visual candidate. `npm run foundry:run` runs the checked-in offline deterministic Foundry plan job. `npm run dev` and `npm run test:e2e` opt into the development closure; `npm run build`, `npm run build:client`, the CI quality gate, the container, and Pages use the base-only closure. `npm run check` executes the CI-quality gate, and `npm run build` creates `dist/`. `npm run world:stage:reviewed-visual -- <attestation.json>` is deliberately unusable without an external signed exact-hash attestation below `data/world/` from a curator in the checked trust registry; it has no default curator or approval fixture, and the initial registry is empty. `compose.yaml` includes the prototype `core-api` and an opt-in, network-disabled `world-builder` profile; containers are optional and Docker Desktop is not required. `zone-server` remains planned. The player preview loads verified, content-addressed `street-lod0` game tiles rather than a live map style. Its explicit offline-pack action verifies the complete manifest closure before caching pack bytes, records installation metadata in IndexedDB, removes partial caches on failure, and has a browser test that reloads the world with the network disabled.
+The current scaffold uses Node.js 24 and npm 11. `npm ci` installs the lockfile. `npm run world:build` stages only the canonical base preview closure, while `npm run world:build:development` stages the separate development closure containing the unapproved deterministic visual candidate. `npm run foundry:run` runs the checked-in offline deterministic Foundry plan job. `npm run dev` and `npm run test:e2e` opt into the development closure and serve an optimized Vite build, avoiding the hundreds of Babylon module requests that make the direct development server unsuitable as the normal play path. `npm run dev:hot` retains the direct Vite module server for renderer work that specifically needs hot-module replacement; Vite pre-bundles the exact Babylon deep entrypoints for that slower cold-start path. `npm run build`, `npm run build:client`, the CI quality gate, the container, and Pages use the base-only closure. `npm run check` executes the CI-quality gate, and `npm run build` creates `dist/`. `npm run world:stage:reviewed-visual -- <attestation.json>` is deliberately unusable without an external signed exact-hash attestation below `data/world/` from a curator in the checked trust registry; it has no default curator or approval fixture, and the initial registry is empty. `compose.yaml` includes the prototype `core-api` and an opt-in, network-disabled `world-builder` profile; containers are optional and Docker Desktop is not required. `zone-server` remains planned. The player preview loads a three-tile verified center batch and keeps its explicit loading presentation visible until Babylon renders the first complete city frame. It then streams the remaining content-addressed `street-lod0` game tiles in the background rather than using a live map style. Its explicit offline-pack action fetches the playable runtime closure in bounded sixteen-file batches, omits the tooling-only whole-world GLB duplicate when streamed tiles exist, verifies every installed byte size and digest before committing metadata, removes partial caches on failure, and has a browser test that reloads the world with the network disabled.
 
-The no-argument build and browser remain pinned to `nha-trang-core-v1`. A
-checked-in `nha-trang-core-v2` job exercises a combined downtown-and-northwest
-preview side-by-side without promoting it or changing that default:
+`npm run dev` requires its configured web port (3000 by default) and exits if
+that port or the configured API port (3001 by default) is already occupied. It
+checks both loopback ports before rebuilding the world or client and reports
+which existing listener must be stopped. Source changes require restarting the
+optimized play command; use `npm run dev:hot` only when live renderer updates
+are needed.
+The development client unregisters an
+older Vincity service worker and clears only versioned Vincity shell/runtime
+caches before loading the world; explicitly installed world-pack caches remain
+intact. Built preview and production clients retain the normal offline-shell
+registration behavior, while curator review remains service-worker-free. A
+built client targets JavaScript chunks below 440,000 bytes and fails closed if
+any emitted JavaScript chunk exceeds 500,000 bytes; source maps and immutable
+world assets are measured by their own gates. A
+built-in Kenney registry or asset request revalidates any browser HTTP-cache
+entry before its byte-size and digest checks; a stale entry therefore cannot
+masquerade as the newly registered asset. A
+built client discovers every direct Kenney `asset-registry.json`, verifies each
+registered model, texture, licence, and retained source-evidence file by size
+and SHA-256, and adds that bounded same-origin closure to the versioned
+application shell. Registry or asset changes therefore create a new shell
+version; unsafe paths, missing bytes, digest mismatches, or admission-budget
+overruns fail the build.
+
+The no-argument world build, development browser, production browser,
+container, and Pages artifact all package only `nha-trang-core-v2`. Browser URL
+parameters do not select world paths or reactivate v1. The v2 job remains an
+unpublished combined downtown-and-northwest preview:
 
 ```bash
 npm run world:build -- data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json
@@ -96,17 +121,23 @@ The preview builder's tile/portal index supplies deterministic fixed-grid member
 
 Never overwrite an artifact or manifest at a published version URL. Rollback changes the realm/catalogue pointer only if player-state compatibility permits it. Assets remain available while any supported realm/save references them.
 
-### Creator intake and planned Foundry candidate operation
+### Retired Creator intake and optional Foundry operation
 
-The prototype `core-api` now exposes session-scoped Creator Foundry contribution intake, source-image quarantine, status, and deletion routes. Those endpoints validate and queue contributions and may produce the deterministic development `mock-generation-plan`; they do not perform model inference, approve output, mutate canonical geodata, or publish a release. The process-memory quarantine is bounded and process-lifetime only, so it is not a production retention or durability design.
+The `core-api` does not accept creator media. Every method on the exact retired
+Creator contribution path and its descendants returns `410 Gone` with
+`Cache-Control: no-store` before body parsing, session creation, storage, or
+queue work. Operators should treat that response as terminal and must not retry
+or migrate local upload drafts. Browser startup deletes the retired local draft
+database and writes its versioned completion marker only after successful
+deletion; a blocked or failed deletion remains retryable on the next launch.
 
-The optional media-generating AI World Foundry remains disabled by default and has no browser or `zone-server` endpoint. Procedural media tools or model providers run only as bounded stages of `world-builder`; a durable `core-api` implementation will hand work across the planned transactional-outbox boundary rather than becoming an inference service. The current in-memory queue is development scaffolding, not an outbox. This remains three workloads and does not authorize a broker or fourth network service. Provider credentials stay in the build secret store; an inference worker can write only to a quarantine prefix and cannot write the release catalogue or published-artifact prefix. A separate promotion step accepts only an exact candidate hash with passing automated reports and a human approval record.
+The optional media-generating AI World Foundry remains disabled by default and has no browser, `core-api`, or `zone-server` endpoint. Procedural media tools or model providers may run only as bounded stages of `world-builder` after a separate adoption decision. This remains three workloads and does not authorize a broker or fourth network service. Provider credentials stay in the build secret store; an inference worker can write only to a quarantine prefix and cannot write the release catalogue or published-artifact prefix. A separate promotion step accepts only an exact candidate hash with passing automated reports and a human approval record.
 
 Before enabling a provider/model, archive the reviewed terms and immutable version, document input retention/training behavior, set per-job size/time/retry and cost limits, and test deletion of rejected inputs and outputs. Optional GPU workers start only for queued builds and may scale to zero; their cost is part of the world-release report. Logs contain candidate and input hashes, stable error codes, and timings—not prompts, source media, credentials, or generated bytes.
 
 The local operational slice accepts one validated JSON job below `data/foundry/jobs` and defaults to `deterministic-generic-street-prop.json`. Run it with `npm run foundry:run`, or append a reviewed job path after `--`. The command has no network client and enables only the built-in deterministic provider. It writes artifact bytes and a provenance record atomically by content hash below the ignored private directory `data/generated/private/foundry-quarantine`; the record retains the exact provider-manifest digest and full reviewed manifest, including its execution limit. It never overwrites an existing object, returns a filesystem path, approves a candidate, or writes a release. A conflicting existing object fails closed. The container form is `docker compose --profile world-build run --rm world-builder node scripts/run-foundry-job.js`; that profile retains `network_mode: none`, and the image installs no model runtime or checkpoint.
 
-The explicit `world:build:development` variant has a second development-only stage after the canonical base pack is built. It creates original façade panels and inward trim for the unnamed one-level feature `osm-way-776833646-building`, validates the GLB with the pinned Khronos validator and deterministic budget/privacy/similarity rules, then appends content-addressed model, validation, provenance, and catalogue artifacts. It writes below `data/generated/development/public/`, separate from the base assets below `data/generated/public/`. Each build replaces only its exact generated pack directory after rejecting symbolic-link components, so stale development objects cannot enter the base public root. The development manifest keeps release ID `nha-trang-core-v1` and declares `developmentVisualPreview.developmentOnly: true`, review `pending`, and publication `not-published`. No reviewer identity or approved hash is invented. The base manifest has no development-preview descriptor; the client treats that optional feature as unavailable while loading the canonical world normally. The client may render the development layer for local inspection only after verifying every descriptor and cross-document binding.
+The explicit `world:build:development` command builds only the current v2 job below `data/generated/development/public/`, separate from the production-ready staging root below `data/generated/public/`. Each build replaces the exact development public root after rejecting symbolic-link components, so a stale v1 pack or private candidate cannot survive beside v2. Historical v1 visual-candidate tooling remains available only when an operator supplies its exact v1 job to the low-level build command; it is not part of normal development or browser startup.
 
 The separate reviewed-visual staging command follows the [signed visual review contract](visual-review.md). Its checked curator registry is empty and fail-closed until a deliberately reviewed Ed25519 public key is admitted. A signed attestation binds the exact candidate, validation, pending provenance, input-rights, and output-licence hashes. Verification completes before any staging write. After validation it rebuilds semantic and tile products with the new release ID before writing content-addressed objects and an immutable manifest below `data/generated/staging/worlds/<newReleaseId>/<packId>/`. Existing objects are re-read and must contain the exact expected bytes. It does not merely relabel the base manifest, overwrite the browser's public `manifest.json`, copy the public shell, update a hosted release catalogue, or update a live realm. Publication and save/realm migration remain a separate future action. Attestations contain no private key, secret, or source media.
 
@@ -151,44 +182,28 @@ pack ID `nha-trang-downtown-northwest-preview`, and the reviewed job
 downtown-and-northwest snapshot was observed at `2026-08-03T01:33:21Z`, acquired
 at `2026-08-03T01:34:51Z`, and is bound to SHA-256
 `bf95ab601e60ba8c69da26ad2059ff82e5165205723508bea6904ea2e046bf99`.
-It remains a side-by-side, unpublished preview and is not the browser default.
+It remains an unpublished preview and is the single current browser default.
+Solo state schema version 3 binds saves to v2; retired v1 state crosses the
+explicit reset-on-foot migration boundary described in the architecture.
 
-Operators may run the optional licensed-imagery preparation over the same
-bounds with:
+The v2 density input now also pins Overture Buildings release `2026-07-22.0`
+for the exact same bbox. Its 202,863 bytes have SHA-256
+`2442d76ee489e623c0436e4c06acf29b3e495e6d49d412f19903f8357f755a28`.
+The deterministic build admits 392 clipped footprints, replaces all 65
+OSM-lineage matches, adds 327 footprints, preserves per-feature source records,
+and reports zero unmatched-base conflicts.
 
-```bash
-npm run world:street-imagery -- data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json
-```
+The next operator work for these bounds is repeatable expansion, not imagery:
 
-This networked operator command is outside the deterministic release build. It
-may write only generic candidates to private Foundry quarantine; every candidate
-remains `pending` and `not-published` until the full rights, privacy, similarity,
-attribution, and exact-hash human-review path succeeds. A no-match result is
-successful. The previously recorded v1 live run queried one item and admitted
-none. The v2 run at `2026-08-03T01:43:58Z` queried three items, admitted and
-matched one, and placed one generic candidate in private quarantine with no
-failure. That operator result is pending, unpublished, and not a coverage or
-approval signal.
+1. review the Overture/OSM visual and traversal evidence;
+2. report remaining missing height/levels/roof/name attributes and stable-ID mappings;
+3. prepare the equivalent deterministic extraction from a date-pinned
+   Geofabrik Vietnam `.osm.pbf`; and
+4. admit no adjacent pack until review creates a new immutable job/release.
 
-An operator may prepare one redacted, local curator-inspection closure only by
-supplying both the checked v2 job and the exact private quarantine ID:
-
-```bash
-npm run world:stage:curator-preview -- data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json <foundry-quarantine-id>
-npm run build:client:curator-review
-npm run serve:curator-preview
-```
-
-The stage replaces the isolated `data/generated/curator-preview/public` root
-only after the complete closure validates. It does not copy the private record,
-raw candidate, or source imagery and does not update a release catalogue. The
-curator client is pinned to the v2 downtown-and-northwest preview and is an
-ephemeral loopback inspection surface: it does not load or save a Solo Realm,
-register a service worker, install an offline pack, enable Creator submission,
-approve the candidate, or publish anything. The candidate GLB is requested with
-`no-store` only after an explicit inspector action. Remove or replace this
-isolated generated root according to the operator retention policy; never deploy
-it as the normal game client or merge it into a published world root.
+The historical street-imagery and curator-inspection commands remain private
+developer evidence only and are outside the supported roadmap. They must never
+be deployed as the normal game client or merged into a published world root.
 
 Health responses expose no secrets, stack traces, database addresses, source paths, or player data.
 

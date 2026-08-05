@@ -19,7 +19,10 @@ async function basePack(releaseId = "nha-trang-core-v1") {
   const job = JSON.parse(fs.readFileSync(jobPath, "utf8"));
   job.releaseId = releaseId;
   const sourceBytes = fs.readFileSync(path.join(projectRoot, job.source.path));
-  return buildWorldPack({ job, sourceBytes });
+  const buildingSourceBytes = job.buildingSource
+    ? fs.readFileSync(path.join(projectRoot, job.buildingSource.path))
+    : null;
+  return buildWorldPack({ job, sourceBytes, buildingSourceBytes });
 }
 
 async function candidateBundle(pack = null) {

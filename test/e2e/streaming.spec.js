@@ -99,7 +99,7 @@ async function expectReadyStreaming(canvas) {
   );
   const snapshot = await streamingSnapshot(canvas);
   expect(snapshot.residentCount).toBeGreaterThan(0);
-  expect(snapshot.residentCount).toBeLessThanOrEqual(12);
+  expect(snapshot.residentCount).toBeLessThanOrEqual(24);
   expect(snapshot.tileIds).toHaveLength(snapshot.residentCount);
   expect(new Set(snapshot.tileIds).size).toBe(snapshot.tileIds.length);
   expect(snapshot.tileIds.every((tileId) => TILE_ID_PATTERN.test(tileId))).toBe(
@@ -134,7 +134,7 @@ test("verified render tiles stream by mode and corner focus", async ({
     }),
   );
 
-  await page.goto("./");
+  await page.goto("./?world=downtown");
   await expect(page.locator("#world")).toHaveAttribute(
     "data-world-state",
     "ready",

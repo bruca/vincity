@@ -32,7 +32,7 @@ test("semantic picking returns the nearest stable source feature", async () => {
     },
   );
   assert.deepEqual(selected, {
-    schemaVersion: 1,
+    schemaVersion: 2,
     featureId: "near",
     kind: "building",
     targetFeatureId: "near",
@@ -43,10 +43,18 @@ test("semantic picking returns the nearest stable source feature", async () => {
     category: "yes",
     placeAnchors: [],
     mockProfile: null,
-    source: {
+    visualProfile: null,
+    observationSource: {
       registrySourceId: "osm-fixture",
       featureId: "way/near",
       confidence: "sourced",
+      pipeline: null,
+    },
+    buildingMassingSource: {
+      registrySourceId: "osm-fixture",
+      featureId: "way/near",
+      confidence: "sourced",
+      pipeline: null,
     },
   });
 });
@@ -100,6 +108,11 @@ test("an unnamed host building stays neutral while a place resolves to that buil
       },
     ],
   };
+  feature.visualProfile = {
+    styleFamily: "compact-low-poly-city-builder",
+    formArchetype: "rowhouse",
+    metricContract: { metresPerRenderUnit: 1 },
+  };
   const place = {
     id: "cafe-place",
     kind: "place",
@@ -132,5 +145,14 @@ test("an unnamed host building stays neutral while a place resolves to that buil
   assert.equal(placeSelection.name, "Cà phê Mẫu");
   assert.equal(placeSelection.targetFeatureId, "cafe-building");
   assert.equal(placeSelection.targetKind, "building");
+  assert.equal(placeSelection.observationSource.featureId, "node/cafe-place");
+  assert.equal(
+    placeSelection.buildingMassingSource.featureId,
+    "way/cafe-building",
+  );
   assert.equal(placeSelection.mockProfile.massing, undefined);
+  assert.equal(
+    placeSelection.visualProfile.styleFamily,
+    "compact-low-poly-city-builder",
+  );
 });

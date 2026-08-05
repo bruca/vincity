@@ -3,6 +3,7 @@ import {
   assertIdentifier,
   deepFreeze,
 } from "../../engine/contracts.mjs";
+import { BUILDING_DIMENSION_LIMITS } from "./buildingDimensionEvidence.mjs";
 
 const MAX_SOURCE_ELEMENTS = 50_000;
 const MAX_NAME_LENGTH = 160;
@@ -218,7 +219,7 @@ function hasNonDegenerateArea(points) {
   );
 }
 
-function clippedPolygonRing(points, bounds) {
+export function clipWgs84PolygonRing(points, bounds) {
   let openRing = withoutAdjacentDuplicates(points);
   if (bounds) {
     openRing = clipOpenRingAgainstBoundary(openRing, 0, bounds[0], true);
@@ -263,22 +264,64 @@ function parsePositiveNumber(value) {
 }
 
 function buildingHeight(tags) {
+  const sourceLevels = parsePositiveNumber(tags["building:levels"]);
+  const levels = sourceLevels
+    ? Math.min(sourceLevels, BUILDING_DIMENSION_LIMITS.normalizedSourceLevels)
+    : null;
+  const levelEvidence = {
+    sourceBuildingLevels: sourceLevels,
+    buildingLevels: levels,
+    buildingLevelsRule: levels
+      ? sourceLevels > BUILDING_DIMENSION_LIMITS.normalizedSourceLevels
+        ? "osm-building-levels-capped-256"
+        : "osm-building-levels"
+      : null,
+  };
   const sourcedHeight = parsePositiveNumber(tags.height);
   if (sourcedHeight) {
-    return { heightM: Math.min(sourcedHeight, 180), heightRule: "osm-height" };
-  }
-  const levels = parsePositiveNumber(tags["building:levels"]);
-  if (levels) {
     return {
-      heightM: Math.min(3.2 * levels, 180),
-      heightRule: "building-levels-3-2m-v1",
+      sourceHeightM: sourcedHeight,
+      heightM: Math.min(
+        sourcedHeight,
+        BUILDING_DIMENSION_LIMITS.normalizedHeightM,
+      ),
+      heightRule:
+        sourcedHeight > BUILDING_DIMENSION_LIMITS.normalizedHeightM
+          ? "osm-height-capped-180m"
+          : "osm-height",
+      ...levelEvidence,
+    };
+  }
+  if (levels) {
+    const derivedHeightM = 3.2 * levels;
+    return {
+      sourceHeightM: null,
+      heightM: Math.min(
+        derivedHeightM,
+        BUILDING_DIMENSION_LIMITS.normalizedHeightM,
+      ),
+      heightRule:
+        derivedHeightM > BUILDING_DIMENSION_LIMITS.normalizedHeightM
+          ? "building-levels-3-2m-capped-180m-v1"
+          : "building-levels-3-2m-v1",
+      ...levelEvidence,
     };
   }
   const category = tags.tourism || tags.building;
   if (category === "hotel") {
-    return { heightM: 19.2, heightRule: "hotel-default-6-levels-v1" };
+    return {
+      sourceHeightM: null,
+      heightM: 19.2,
+      heightRule: "hotel-default-6-levels-v1",
+      ...levelEvidence,
+    };
   }
-  return { heightM: 9.6, heightRule: "building-default-3-levels-v1" };
+  return {
+    sourceHeightM: null,
+    heightM: 9.6,
+    heightRule: "building-default-3-levels-v1",
+    ...levelEvidence,
+  };
 }
 
 function roadWidth(tags) {
@@ -300,6 +343,9 @@ function roadWidth(tags) {
 }
 
 function areaKind(tags) {
+  if (tags.natural === "beach") {
+    return "beach";
+  }
   if (tags.natural === "water" || tags.water || tags.waterway === "riverbank") {
     return "water";
   }
@@ -389,7 +435,7 @@ export function normalizeOsmSnapshot(snapshot, { sourceId, bounds = null }) {
     const tags = element.tags || {};
     const points = coordinates(element);
     const polygon = isClosedPolygon(points)
-      ? clippedPolygonRing(points, bounds)
+      ? clipWgs84PolygonRing(points, bounds)
       : null;
 
     if (element.type === "way" && tags.building && polygon) {
@@ -401,6 +447,11 @@ export function normalizeOsmSnapshot(snapshot, { sourceId, bounds = null }) {
           ...names(tags),
           building: normalizeName(tags.building),
           category: placeCategory(tags),
+          roofShape: normalizeName(tags["roof:shape"]),
+          address: {
+            houseNumber: normalizeName(tags["addr:housenumber"]),
+            street: normalizeName(tags["addr:street"]),
+          },
           ...height,
         },
       });
@@ -429,7 +480,11 @@ export function normalizeOsmSnapshot(snapshot, { sourceId, bounds = null }) {
       features.push({
         ...baseFeature(element, sourceId, area),
         geometry: { type: "Polygon", coordinates: [polygon] },
-        properties: { ...names(tags), category: area },
+        properties: {
+          ...names(tags),
+          category: area,
+          surface: normalizeName(tags.surface),
+        },
       });
     }
 
@@ -470,4 +525,6 @@ export function normalizeOsmSnapshot(snapshot, { sourceId, bounds = null }) {
 export const OSM_NORMALIZER_LIMITS = deepFreeze({
   maxSourceElements: MAX_SOURCE_ELEMENTS,
   maxNameLength: MAX_NAME_LENGTH,
+  maxBuildingHeightM: BUILDING_DIMENSION_LIMITS.normalizedHeightM,
+  maxBuildingLevels: BUILDING_DIMENSION_LIMITS.normalizedSourceLevels,
 });

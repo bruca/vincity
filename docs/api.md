@@ -2,7 +2,7 @@
 
 ## 1. Contract status
 
-This document defines the target version-1 durable and realtime contract. The current Express foundation implements a deliberately transitional save API and a session-scoped Creator Foundry contribution API described below; neither is the Shared Realm protocol. The contribution JSON Schemas currently live with the pure domain contract and will move to the future `packages/contracts` directory, whose schemas become the machine-readable authority. Examples here must remain valid against them.
+This document defines the target version-1 durable and realtime contract. The current Express foundation implements a deliberately transitional save API; it is not the Shared Realm protocol. The former Creator Foundry contribution API is retired and retained only as a fail-closed compatibility tombstone described below.
 
 The API is designed for plain JavaScript/JSDoc clients and servers. JSON is the initial HTTP and WebSocket encoding.
 
@@ -24,140 +24,37 @@ The API is designed for plain JavaScript/JSDoc clients and servers. JSON is the 
 These routes exist to exercise the current browser, tests, and local fallback. Do not extend them into the final sync/economy design.
 
 - `GET /api/health` returns `{ "ok": true, "service": "vincity-core-api", "version": "0.1.0" }`.
-- `GET /api/v1/world-releases/nha-trang-core-v1/manifest` returns `{ "release": <planned-release-definition> }`; any other ID returns 404.
+- `GET /api/v1/world-releases/nha-trang-core-v2/manifest` returns `{ "release": <planned-release-definition> }`; any other ID returns 404.
 - `GET /api/v1/player-state` creates or resumes the `vincity_session` HttpOnly, SameSite cookie and returns `{ "state": <solo-state> }`.
 - `PUT /api/v1/player-state` accepts exactly `{ "state": <validated-solo-state> }` as `application/json`.
 
 The prototype store is process memory, so it is lost on restart and is neither multi-instance safe nor durable. Request JSON is limited to 64 KiB. Prototype error bodies use `{ "error": { "code", "message" } }`; new target endpoints use Problem Details. The browser's schema-versioned `localStorage` fallback is a supported foundation path, bounded to 256,000 bytes. Migration must preserve existing solo saves or explicitly offer export/recovery before larger state moves to IndexedDB.
 
-### Creator Foundry contribution routes
+### Retired Creator contribution routes
 
-These implemented prototype routes exercise contribution intake, private
-quarantine, asynchronous status, deletion, and IndexedDB fallback. They do not
-provide 3D inference, review, approval, or release publication. Contribution
-records are session isolated and returned with
-`Cache-Control: private, no-store`; deletion is also no-store. Success bodies
-contain `{ "contribution": <record> }`, except a successful delete, and errors
-use the transitional `{ "error": { "code", "message" } }` envelope.
-
-#### `POST /api/v1/creator-contributions`
-
-Creates metadata before source bytes are uploaded. The JSON body has an exact
-shape; unknown properties fail validation. A building must carry both a release
-ID and feature ID intended to identify an existing building. The development
-endpoint validates identifier shape but does not yet resolve that pair against
-an immutable release catalogue; server-side target existence, kind, and
-envelope authorization remain a required gate before generation or publication.
-Other asset kinds may use both target fields as `null`.
+Photo contribution intake is no longer accepted. Every HTTP method on the
+exact `/api/v1/creator-contributions` path and every descendant path returns
+`410 Gone` before JSON, form, or image body parsers and before session/store
+creation. The response is `Cache-Control: no-store` and uses the transitional
+error envelope:
 
 ```json
 {
-  "schemaVersion": 1,
-  "assetKind": "building",
-  "target": {
-    "worldReleaseId": "nha-trang-core-v1",
-    "featureId": "building:01EXAMPLE"
-  },
-  "customization": {
-    "style": "modern",
-    "palette": {
-      "primary": "#F2C879",
-      "secondary": "#2F6B5F",
-      "accent": "#F8F3E7"
-    }
-  },
-  "attribution": {
-    "publicCredit": true,
-    "displayName": "James Lock"
-  },
-  "contentPolicy": {
-    "genericInterpretation": true,
-    "exactReplica": false,
-    "brandedMarks": false
-  },
-  "rights": {
-    "sourceKind": "building-exterior",
-    "rightsBasis": "uploader-owned",
-    "depictedPerson": "none",
-    "adultSubjectConsent": false,
-    "noMinorsDepicted": true,
-    "noOtherRecognizablePeople": true,
-    "capturedFromPublicPlace": true,
-    "uploaderOwnsOrControlsPhoto": true,
-    "generatorUseAllowed": true,
-    "projectUseAllowed": true,
-    "noPropertyOwnershipClaim": true
+  "error": {
+    "code": "creator_contributions_retired",
+    "message": "Photo contribution uploads are no longer accepted."
   }
 }
 ```
 
-`assetKind` is `building`, `avatar`, `pet`, `animal`, or `tree`. `style` is
-`original`, `modern`, or `retro`; these are generic visual recipes, not factual
-claims. Palette values are six-digit hexadecimal colours and are normalized to
-uppercase. Public credit requires a trimmed, NFC-normalized display name of at
-most 64 characters; private contributions require `displayName: null`.
-
-Rights combinations are cross-validated:
-
-- a building requires `building-exterior`, no depicted person, and lawful
-  public-place capture;
-- a self avatar requires an uploader-owned `selfie` and adult consent;
-- an authorized adult avatar requires `authorized-adult-portrait`, an
-  `authorized` basis, and explicit adult-subject consent;
-- pets and animals require `animal-photo`; trees require `tree-photo`; and
-- all kinds reject minors, other recognizable people, exact replicas, branded
-  marks, and real-property claims.
-
-Response `201` begins at `status: "awaiting-upload"` and includes a ULID
-`contributionId`, normalized request fields, `sourceImage: null`,
-`candidate: null`, `failure: null`, and server timestamps.
-
-#### `PUT /api/v1/creator-contributions/{contributionId}/source-image`
-
-Attaches one raw request body using exactly `image/jpeg`, `image/png`, or
-`image/webp`. The browser first decodes, bounds either dimension to 2048 pixels,
-and re-encodes the selected image so original EXIF and unnecessary embedded
-metadata are not sent. The API independently limits the re-encoded body to
-8 MiB, validates its magic signature against the media type, computes SHA-256,
-and stores only private quarantined bytes. It returns `200` with source metadata
-containing media type, byte count, and digest; no API route returns the bytes.
-
-#### `POST /api/v1/creator-contributions/{contributionId}/submit`
-
-Accepts exactly:
-
-```json
-{ "schemaVersion": 1 }
-```
-
-The contribution must have a source image. Response `202` reports
-`status: "queued"`; repeated submit after queueing is idempotent. The internal
-development queue advances through `generating` and then either `needs-review`
-or `failed`. `needs-review` currently contains only a deterministic,
-content-addressed `mock-generation-plan`: substantive file-safety, geometry,
-performance, privacy, rights, and similarity results remain `review`, human
-review is `pending`, and publication is `not-published`.
-
-#### `GET /api/v1/creator-contributions/{contributionId}`
-
-Returns `200` with the session-owned record. Status is one of
-`awaiting-upload`, `queued`, `generating`, `needs-review`, or `failed`. A record
-created by another session is indistinguishable from an unknown ID and returns
-`404`.
-
-#### `DELETE /api/v1/creator-contributions/{contributionId}`
-
-Deletes the session-owned development record and zeroes its in-memory source
-buffer before removal. Success is `204` with no body. Unknown or other-session
-records return `404`. A production adapter must document deletion from durable
-quarantine and backups; this route is not that production guarantee.
-
-The memory adapter permits at most 20 records and 32 MiB of raw source bytes per
-session, and 128 MiB per process. It returns `429` when a quota is exhausted.
-All records disappear on process restart. Raw source media is not stored in
-`localStorage`; an unavailable API may leave a private, unsubmitted IndexedDB
-draft that must pass the entire contract again when retried. See
-[Creator Foundry contribution slice](creator-foundry.md).
+The tombstone intentionally has no authentication, queue, persistence,
+generation, review, or publication behavior. Nearby paths that do not begin
+with the exact segment `creator-contributions` retain normal routing, including
+`404` for unknown routes. Clients must not retry or retain upload drafts after
+receiving this terminal response. The supported browser also runs a versioned,
+best-effort deletion of the retired `vincity-creator-contributions` IndexedDB
+database. It records completion only after IndexedDB confirms deletion; blocked
+or failed cleanup remains unmarked and is retried on a later launch.
 
 The remainder of this document is the target API contract.
 
@@ -213,7 +110,7 @@ Returns or redirects to an immutable manifest. A minimal manifest has:
 ```json
 {
   "schemaVersion": 1,
-  "releaseId": "nha-trang-core-v1",
+  "releaseId": "nha-trang-core-v2",
   "status": "planned",
   "defaultLocale": "vi-VN",
   "supportedLocales": ["vi-VN", "en"],
@@ -221,11 +118,11 @@ Returns or redirects to an immutable manifest. A minimal manifest has:
     "type": "Polygon",
     "coordinates": [
       [
-        [109.185, 12.225],
-        [109.21, 12.225],
-        [109.21, 12.255],
-        [109.185, 12.255],
-        [109.185, 12.225]
+        [109.1927, 12.239],
+        [109.199, 12.239],
+        [109.199, 12.2441],
+        [109.1927, 12.2441],
+        [109.1927, 12.239]
       ]
     ]
   },
@@ -244,7 +141,7 @@ Returns or redirects to an immutable manifest. A minimal manifest has:
 }
 ```
 
-Example host names are non-deployable placeholders. `nha-trang-core-v1` is accurately shown as planned with no artifacts; publication requires nonempty immutable artifacts and successful release gates. The rectangular bounds mirror the current scaffold and must be replaced by the reviewed release polygon. Artifact URLs are same-origin or explicitly allowlisted and must match their declared hash and size.
+Example host names are non-deployable placeholders. `nha-trang-core-v2` is accurately shown as planned; publication requires nonempty immutable artifacts and successful release gates. The rectangular bounds mirror the current scaffold and must be replaced by the reviewed release polygon. Artifact URLs are same-origin or explicitly allowlisted and must match their declared hash and size.
 
 ## 7. Realm reads
 
@@ -257,7 +154,7 @@ Returns an authorized durable projection for initial shared join:
   "schemaVersion": 1,
   "realmId": "01JREALM",
   "realmKind": "shared",
-  "worldReleaseId": "nha-trang-core-v1",
+  "worldReleaseId": "nha-trang-core-v2",
   "actorId": "01JPLAYER",
   "cursor": "opaque-event-cursor",
   "player": {},
@@ -428,7 +325,7 @@ Client sequence is monotonic per connection. Server sequence is monotonic per co
 
 ```json
 {
-  "worldReleaseId": "nha-trang-core-v1",
+  "worldReleaseId": "nha-trang-core-v2",
   "realmId": "01JREALM",
   "zoneId": "nha-trang-core:z0",
   "entityId": "01JENTITY",
@@ -516,7 +413,7 @@ Solo mode does not call shared endpoints. It uses the same semantic command/even
 
 Local data is exportable only through a bounded, checksummed archive that is validated as untrusted on import.
 
-The current bounded Solo state is schema version 2. Its `player.transport` is exactly `walking`, `scooter`, `car`, or `bus`; vehicle kinds are not accepted as arbitrary strings. `player.checkpoint` remains the canonical versioned walking/player pose, while `player.vehicleFleetCheckpoint` is either `null` before the world pack initializes or a bounded fleet snapshot with this logical shape:
+The current bounded Solo state is schema version 3. Its `player.transport` is exactly `walking`, `scooter`, `car`, or `bus`; vehicle kinds are not accepted as arbitrary strings. `player.checkpoint` remains the canonical versioned walking/player pose, while `player.vehicleFleetCheckpoint` is either `null` before the world pack initializes or a bounded fleet snapshot with this logical shape:
 
 ```json
 {
@@ -553,4 +450,4 @@ The current bounded Solo state is schema version 2. Its `player.transport` is ex
 
 The actual initialized checkpoint contains at least one scooter, car, and bus and is bounded to 64 vehicles. IDs are unique, coordinates are canonical UTM meters, and each vehicle retains a versioned spawn reference. At most one vehicle may be ridden by the local player. When `transport` is `walking`, `activeVehicleId` must be `null`; otherwise the active vehicle must exist, be ridden by the same `playerId`, and have the matching archetype. A parked vehicle has null rider, zero speed, zero steering, and zero velocity.
 
-The persistence envelope remains version 1 while the contained Solo state is version 2. Loading a valid version-1 scooter state runs a deterministic migration before persistence validation: compatible view state, claims, and the last player checkpoint survive, the session resumes visibly on foot, the legacy scooter payload is not trusted, and the generated fleet is reconstructed from the immutable release. The fleet checkpoint is local Solo authority only. It is never accepted as a Shared Realm position, occupancy, vehicle purchase, or ownership claim.
+The persistence envelope remains version 1 while the contained Solo state is version 3. Loading a valid state bound to the retired v1 release runs a deterministic migration before persistence validation: only compatible camera mode survives; position, claims, and vehicle state reset, and the player respawns visibly on foot in v2. The fleet checkpoint is local Solo authority only. It is never accepted as a Shared Realm position, occupancy, vehicle purchase, or ownership claim.

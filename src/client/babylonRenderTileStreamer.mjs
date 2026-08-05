@@ -162,7 +162,15 @@ function productSignature(product) {
   ].join("|");
 }
 
-function disposeContainer(container) {
+function unparentContainer(container, presentationRoot) {
+  if (!presentationRoot) return;
+  for (const root of container?.rootNodes ?? []) {
+    if (root.parent === presentationRoot) root.parent = null;
+  }
+}
+
+function disposeContainer(container, presentationRoot = null) {
+  unparentContainer(container, presentationRoot);
   try {
     container?.removeAllFromScene?.();
   } finally {
@@ -184,6 +192,11 @@ function positionContainer(container, localOrigin, releaseOrigin) {
     root.position.x += offsetX;
     root.position.z += offsetZ;
   }
+}
+
+function parentContainer(container, presentationRoot) {
+  if (!presentationRoot) return;
+  for (const root of container.rootNodes ?? []) root.parent = presentationRoot;
 }
 
 function defaultContainerLoader(bytes, scene, product) {
@@ -209,6 +222,8 @@ export function createBabylonRenderTileStreamer({
       artifact: product.artifact,
     }),
   loadContainer = defaultContainerLoader,
+  configureContainer = () => {},
+  presentationRoot = null,
   onChange = () => {},
 }) {
   if (!scene || !finiteOrigin(manifest?.coordinateSystem?.origin)) {
@@ -220,7 +235,9 @@ export function createBabylonRenderTileStreamer({
     typeof manifestUrl !== "string" ||
     typeof fetchArtifact !== "function" ||
     typeof loadContainer !== "function" ||
-    typeof onChange !== "function"
+    typeof configureContainer !== "function" ||
+    typeof onChange !== "function" ||
+    (presentationRoot !== null && typeof presentationRoot !== "object")
   ) {
     throw new Error("Babylon render-tile streaming ports are invalid.");
   }
@@ -292,7 +309,7 @@ export function createBabylonRenderTileStreamer({
     const entry = resident.get(residencyKey);
     if (!entry) return false;
     resident.delete(residencyKey);
-    disposeContainer(entry.container);
+    disposeContainer(entry.container, presentationRoot);
     return true;
   }
 
@@ -338,7 +355,9 @@ export function createBabylonRenderTileStreamer({
         return;
       }
       positionContainer(container, entry.product.localOrigin, releaseOrigin);
+      await configureContainer(container, entry.product);
       container.addAllToScene();
+      parentContainer(container, presentationRoot);
       accessSequence += 1;
       resident.set(entry.product.residencyKey, {
         container,
@@ -351,7 +370,7 @@ export function createBabylonRenderTileStreamer({
       trimResidency();
       completeRequest(entry, { status: "loaded" });
     } catch (caught) {
-      if (container) disposeContainer(container);
+      if (container) disposeContainer(container, presentationRoot);
       const error = normalizedError(caught);
       errorCount += 1;
       failures.set(

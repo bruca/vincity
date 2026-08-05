@@ -9,4 +9,11 @@ data/cache/
 data/downloads/
 data/generated/
 data/world/**/*.overpass.json
+# Exact-bbox Overture source extract; its byte hash is pinned by the source registry.
+data/world/**/*.overture.geojson
 package-lock.json
+# Exact upstream provenance evidence; byte hashes are pinned in the asset registry.
+src/client/public/vendor/kenney/starter-kit-city-builder/LICENSE.md
+src/client/public/vendor/kenney/starter-kit-city-builder/UPSTREAM_README.md
+src/client/public/vendor/kenney/city-kit-commercial/LICENSE.txt
+src/client/public/vendor/kenney/city-kit-industrial/LICENSE.txt

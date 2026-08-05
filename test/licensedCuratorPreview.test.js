@@ -22,7 +22,7 @@ const v2JobPath = path.join(
   projectRoot,
   "data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json",
 );
-const featureId = "osm-way-1050183741-building";
+const featureId = "overture-d1b159f3-65aa-4b15-8f4a-94338be7ffc6-building";
 const sourceItemId = "2628689702";
 const observedAt = "2026-08-03T01:43:58Z";
 const capturedAt = "2025-07-29T03:39:19Z";
@@ -48,6 +48,9 @@ async function fixture() {
       const worldPack = buildWorldPack({
         job,
         sourceBytes: fs.readFileSync(path.join(projectRoot, job.source.path)),
+        buildingSourceBytes: job.buildingSource
+          ? fs.readFileSync(path.join(projectRoot, job.buildingSource.path))
+          : null,
       });
       const imageBytes = syntheticStreetJpeg();
       const image = {

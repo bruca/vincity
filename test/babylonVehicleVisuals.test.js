@@ -178,6 +178,28 @@ test("vehicle update, highlight, enabled, and marker states are instance-local",
   assert.equal(factory.get("missing"), null);
 });
 
+test("vehicle roots join the shared compact overview presentation", async (t) => {
+  const fixture = await sceneFixture();
+  t.after(() => fixture.dispose());
+  const { TransformNode } =
+    await import("@babylonjs/core/Meshes/transformNode.js");
+  const { createBabylonVehicleVisualFactory } =
+    await import("../src/client/babylonVehicleVisuals.mjs");
+  const presentationRoot = new TransformNode(
+    "compact-city-root",
+    fixture.scene,
+  );
+  const factory = createBabylonVehicleVisualFactory(fixture.scene, {
+    presentationRoot,
+  });
+  const scooter = factory.create({
+    vehicleId: "fleet-scooter-parented",
+    kind: "scooter",
+  });
+  assert.equal(scooter.root.parent, presentationRoot);
+  factory.dispose();
+});
+
 test("vehicle visual input and lifecycle gates fail closed", async (t) => {
   const fixture = await sceneFixture();
   t.after(() => fixture.dispose());

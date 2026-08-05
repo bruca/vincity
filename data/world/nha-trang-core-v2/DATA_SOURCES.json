@@ -46,6 +46,44 @@
       }
     },
     {
+      "sourceId": "overture-buildings",
+      "title": "Overture Buildings Nha Trang downtown bounded extract",
+      "role": "OSM-first conflated building footprints and open ML coverage infill",
+      "custodian": "Overture Maps Foundation and source contributors",
+      "homepage": "https://docs.overturemaps.org/guides/buildings/",
+      "datasetRelease": "2026-07-22.0",
+      "acquiredAt": "2026-08-05T03:11:45Z",
+      "observedAt": "2026-07-22T00:00:00Z",
+      "license": {
+        "id": "ODbL-1.0",
+        "url": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "attribution": "© OpenStreetMap contributors, Overture Maps Foundation"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": {
+        "path": "data/world/nha-trang-core-v2/downtown-buildings-2026-07-22.overture.geojson",
+        "mediaType": "application/geo+json",
+        "sha256": "2442d76ee489e623c0436e4c06acf29b3e495e6d49d412f19903f8357f755a28",
+        "bytes": 202863,
+        "bounds": {
+          "crs": "EPSG:4326",
+          "type": "bbox",
+          "values": [109.1927, 12.239, 109.199, 12.2441]
+        },
+        "query": "data/world/nha-trang-core-v2/downtown-buildings-2026-07-22.acquisition.json"
+      },
+      "review": {
+        "status": "approved",
+        "reviewedAt": "2026-08-05T03:11:45Z",
+        "notes": "Approved for the unpublished density preview after an exact-bbox comparison: all 65 base OSM building ways are represented by Overture's OSM-first conflation; release clipping admits 392 footprints and a 327-footprint gain. Per-feature upstream datasets remain in semantic provenance. ODbL attribution and derivative-database obligations apply."
+      }
+    },
+    {
       "sourceId": "kartaview-street-imagery",
       "title": "KartaView public street imagery",
       "role": "quarantine-only muted facade palette and coarse rhythm observations",

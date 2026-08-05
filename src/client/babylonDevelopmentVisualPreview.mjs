@@ -894,7 +894,17 @@ function defaultContainerLoader(bytes, scene, entry) {
   });
 }
 
-function disposeContainer(container) {
+function parentContainer(container, presentationRoot) {
+  if (!presentationRoot) return;
+  for (const root of container?.rootNodes ?? []) root.parent = presentationRoot;
+}
+
+function disposeContainer(container, presentationRoot = null) {
+  if (presentationRoot) {
+    for (const root of container?.rootNodes ?? []) {
+      if (root.parent === presentationRoot) root.parent = null;
+    }
+  }
   try {
     container?.removeAllFromScene?.();
   } finally {
@@ -969,6 +979,7 @@ export function createBabylonDevelopmentVisualPreview({
     }),
   loadContainer = defaultContainerLoader,
   onChange = () => {},
+  presentationRoot = null,
 }) {
   if (
     !scene ||
@@ -976,7 +987,8 @@ export function createBabylonDevelopmentVisualPreview({
     typeof fetchArtifact !== "function" ||
     typeof fetchEvidence !== "function" ||
     typeof loadContainer !== "function" ||
-    typeof onChange !== "function"
+    typeof onChange !== "function" ||
+    (presentationRoot !== null && typeof presentationRoot !== "object")
   ) {
     fail("The Babylon development-visual loader ports are invalid.");
   }
@@ -1110,16 +1122,17 @@ export function createBabylonDevelopmentVisualPreview({
         }
         positionContainer(container, entry.anchor, origin);
         container.addAllToScene();
+        parentContainer(container, presentationRoot);
         const previous = active;
         active = { container, entry };
         container = null;
         pending = null;
         lastError = null;
-        if (previous) disposeContainer(previous.container);
+        if (previous) disposeContainer(previous.container, presentationRoot);
         emit();
         return Object.freeze({ status: "visible", snapshot: snapshot() });
       } catch (caught) {
-        if (container) disposeContainer(container);
+        if (container) disposeContainer(container, presentationRoot);
         const error = normalizedError(caught);
         if (pending?.requestSequence === requestSequence) pending = null;
         errorCount += 1;
@@ -1136,7 +1149,7 @@ export function createBabylonDevelopmentVisualPreview({
       if (disposed) return snapshot();
       sequence += 1;
       pending = null;
-      if (active) disposeContainer(active.container);
+      if (active) disposeContainer(active.container, presentationRoot);
       active = null;
       lastError = null;
       emit();
@@ -1146,7 +1159,7 @@ export function createBabylonDevelopmentVisualPreview({
       if (disposed) return snapshot();
       sequence += 1;
       pending = null;
-      if (active) disposeContainer(active.container);
+      if (active) disposeContainer(active.container, presentationRoot);
       active = null;
       lastError = null;
       disposed = true;

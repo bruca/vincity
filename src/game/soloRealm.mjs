@@ -6,7 +6,8 @@ import {
 import { defineMod } from "../engine/mods.mjs";
 import { NHA_TRANG_CORE_RELEASE } from "../world/releases/nhaTrangCore.mjs";
 
-export const SOLO_STATE_SCHEMA_VERSION = 2;
+export const SOLO_STATE_SCHEMA_VERSION = 3;
+const RETIRED_WORLD_RELEASE_ID = "nha-trang-core-v1";
 const VEHICLE_TRANSPORTS = Object.freeze(["scooter", "car", "bus"]);
 const TRANSPORTS = Object.freeze(["walking", ...VEHICLE_TRANSPORTS]);
 
@@ -253,10 +254,9 @@ export function validateSoloState(input) {
 }
 
 /**
- * Migrates the bounded version-1 scooter save without trusting its vehicle
- * payload. Camera, claims, and the last canonical player checkpoint survive;
- * the player resumes safely on foot and the generated fleet is reconstructed
- * from the immutable world pack.
+ * Crosses the retired v1 world boundary without treating release-bound state
+ * as portable. Only the camera mode is a safe preference: positions,
+ * checkpoints, vehicle occupancy, and parcel claims are reset to v2 defaults.
  */
 export function migrateSoloState(input) {
   let state;
@@ -267,23 +267,21 @@ export function migrateSoloState(input) {
   }
   if (validateSoloState(state)) return deepFreeze(state);
   if (
-    state?.schemaVersion !== 1 ||
+    ![1, 2].includes(state?.schemaVersion) ||
     state.realm !== "solo" ||
-    state.worldReleaseId !== NHA_TRANG_CORE_RELEASE.id ||
-    !["walking", "scooter"].includes(state.player?.transport)
+    state.worldReleaseId !== RETIRED_WORLD_RELEASE_ID ||
+    !["overview", "street"].includes(state.view?.mode)
   ) {
     return null;
   }
-  const candidate = {
-    ...state,
-    schemaVersion: SOLO_STATE_SCHEMA_VERSION,
-    player: {
-      position: state.player.position,
-      transport: "walking",
-      checkpoint: state.player.checkpoint ?? null,
-      vehicleFleetCheckpoint: null,
-    },
-  };
+  const defaults = createSoloState();
+  const candidate =
+    state.view.mode === "street"
+      ? {
+          ...defaults,
+          view: { ...defaults.view, mode: "street", zoom: 18, pitch: 68 },
+        }
+      : defaults;
   return validateSoloState(candidate) ? deepFreeze(candidate) : null;
 }
 
