@@ -14,6 +14,7 @@ import {
   isLocalPoseWalkable,
   isSupportedCollisionDocument,
   movementLocalPose,
+  prepareWorldCollisionForSession,
 } from "./worldMovement.mjs";
 
 const FIXED_STEP_SECONDS = 1 / 60;
@@ -160,6 +161,7 @@ export function createWorldScooterSession(input) {
   let collision;
   let checkpoint;
   let riderId;
+  let expectedCollisionSchemaVersion;
   try {
     ({
       manifest,
@@ -167,6 +169,7 @@ export function createWorldScooterSession(input) {
       collision,
       checkpoint = null,
       riderId,
+      expectedCollisionSchemaVersion,
     } = cloneJson(input, "world scooter input"));
   } catch {
     fail(
@@ -175,6 +178,12 @@ export function createWorldScooterSession(input) {
     );
   }
   const origin = manifest?.coordinateSystem?.origin;
+  collision = prepareWorldCollisionForSession({
+    collision,
+    manifest,
+    navigation,
+    expectedSchemaVersion: expectedCollisionSchemaVersion,
+  });
   const spawn = navigation?.vehicleSpawns?.[0];
   const nodes = navigation?.roadGraph?.nodes;
   if (

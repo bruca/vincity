@@ -17,6 +17,7 @@ import {
   isLocalPoseWalkable,
   isSupportedCollisionDocument,
   movementLocalPose,
+  prepareWorldCollisionForSession,
 } from "./worldMovement.mjs";
 
 const FIXED_STEP_SECONDS = 1 / 60;
@@ -210,6 +211,7 @@ export function createWorldVehicleFleetSession(input) {
   let collision;
   let checkpoint;
   let riderId;
+  let expectedCollisionSchemaVersion;
   try {
     ({
       manifest,
@@ -217,6 +219,7 @@ export function createWorldVehicleFleetSession(input) {
       collision,
       checkpoint = null,
       riderId,
+      expectedCollisionSchemaVersion,
     } = cloneJson(input, "world vehicle fleet input"));
   } catch {
     fail(
@@ -225,6 +228,12 @@ export function createWorldVehicleFleetSession(input) {
     );
   }
   const origin = manifest?.coordinateSystem?.origin;
+  collision = prepareWorldCollisionForSession({
+    collision,
+    manifest,
+    navigation,
+    expectedSchemaVersion: expectedCollisionSchemaVersion,
+  });
   if (
     origin?.crs !== "EPSG:32649" ||
     !Number.isFinite(origin.eastingM) ||

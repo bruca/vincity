@@ -21,7 +21,7 @@ The browser PWA and immutable release assets are static deployment artifacts, no
 
 Environment boundaries include separate credentials, databases/schemas, object-store prefixes, signing keys, origins, and realm IDs. World assets can be copied by verified content hash; mutable player data cannot be copied from production into lower environments without anonymization and approval.
 
-The current scaffold uses Node.js 24 and npm 11. `npm ci` installs the lockfile. `npm run world:build` stages only the normal v3 corridor base closure, while `npm run world:build:development` stages the same candidate-free v3 world below a separate development public root. `npm run foundry:run` runs the checked-in offline deterministic Foundry plan job. `npm run dev` and `npm run test:e2e` use the development v3 closure and serve an optimized Vite build, avoiding the hundreds of Babylon module requests that make the direct development server unsuitable as the normal play path. `npm run dev:hot` retains the direct Vite module server for renderer work that specifically needs hot-module replacement; Vite pre-bundles the exact Babylon deep entrypoints for that slower cold-start path. `npm run build`, `npm run build:client`, the CI quality gate, the container, and Pages use the base v3 closure. `npm run check` executes the CI-quality gate, and `npm run build` creates `dist/`.
+The current scaffold uses Node.js 24 and npm 11. `npm ci` installs the lockfile. `npm run world:build` stages only the normal v3 corridor base closure, while `npm run world:build:development` stages the same candidate-free v3 world below a separate development public root. `npm run foundry:run` runs the checked-in offline deterministic Foundry plan job. `npm run dev` and `npm run test:e2e` use the development v3 closure and serve an optimized Vite build, avoiding the hundreds of Babylon module requests that make the direct development server unsuitable as the normal play path. `npm run dev:hot` retains the direct Vite module server for renderer work that specifically needs hot-module replacement; Vite pre-bundles the exact Babylon deep entrypoints for that slower cold-start path. `npm run build`, `npm run build:client`, the CI quality gate, the container, and Pages use the base v3 closure. `npm run verify` executes every format, lint, licence, data, skill, workflow, coverage, and deterministic test gate without packaging; `npm run check` runs that verification and then creates the full deployable `dist/` closure. The CI quality and Pages build jobs expose verification and packaging as separate steps under 30-minute city-scale limits. Pages performs one explicit v3 world build immediately before `build:client:from-verified-world`. The client-only packaging step revalidates licences and the exact staged manifest closure before Vite emits `.build/client`; it rejects extra or unregistered world files. When invoked by itself, it establishes closure integrity rather than freshness, so operators must build or stage the intended world first.
 
 The v2 curator-review contract remains separate. `npm run world:stage:curator-preview` accepts only its exact `nha-trang-core-v2` / `nha-trang-downtown-northwest-preview` inputs, and `npm run world:stage:reviewed-visual -- <attestation.json>` remains unusable without an external signed exact-hash attestation below `data/world/` from a curator in the checked trust registry. Neither command changes the normal v3 selection. `compose.yaml` includes the prototype `core-api` and an opt-in, network-disabled `world-builder` profile; containers are optional and Docker Desktop is not required. `zone-server` remains planned.
 
@@ -71,6 +71,12 @@ sidecars, 235 total artifacts, and no monolithic `render-glb`. It remains a
 local planned/unpublished preview;
 operators must not add it to a published release catalogue, point a Shared
 Realm at it, or infer publication merely because the batch build succeeds.
+The complete artifact closure is 112,995,678 bytes. Its deterministic
+serialized manifest SHA-256 is
+`b659fdb2ca0282f1d217af9333522ff82378537465a88a509af3d17cb34da3a7`.
+The 7,887,271-byte schema-3 collision artifact remains below the browser's
+8 MiB required-artifact gate; changing its schema, precision, or size requires
+matching validation, loading, and traversal evidence.
 
 World builds are offline and do not download providers. Reproducing the
 registered acquisition is a separate operator action using ignored
@@ -168,7 +174,7 @@ Publication is two phase:
 
 Required gates include provenance coverage, licence/attribution, deterministic rebuild, geometry validity, tile seams, nav portals, safe spawns, asset budgets, malware/file checks, Vietnamese text, and representative visual regression.
 
-The preview builder's tile/portal index supplies deterministic fixed-grid membership, referential portal evidence, independently content-addressed `street-lod0` GLBs, and triangle-boundary seam signatures. The client supplies bounded verified render-tile loading and eviction evidence. Collision/navigation still remain whole-pack, and the preview has no pedestrian navmesh, lane graph, coarse render LOD, final-polygon traversal, or curator approval, so this evidence does not satisfy the publication seam, navigation, visual, or traversal gates by itself.
+The preview builder's tile/portal index supplies deterministic fixed-grid membership, referential portal evidence, independently content-addressed `street-lod0` GLBs, and triangle-boundary seam signatures. The client supplies bounded verified render-tile loading and eviction evidence. The schema-3 collision document supplies centimetre-quantized outer footprints plus 12,928 width-derived pedestrian centerline-clearance segments, and the bounded router accepts the complete 11,278-node/12,928-edge pedestrian graph while restricting each route to the start-reachable component. Collision/navigation still remain whole-pack, graph components are not assumed to connect, and the preview has no pedestrian navmesh, lane graph, coarse render LOD, final-polygon traversal, or curator approval, so this evidence does not satisfy the publication seam, navigation, visual, or traversal gates by itself.
 
 Never overwrite an artifact or manifest at a published version URL. Rollback changes the realm/catalogue pointer only if player-state compatibility permits it. Assets remain available while any supported realm/save references them.
 
@@ -252,7 +258,11 @@ report.
 
 The 114 render tiles total 81,817,908 bytes. The 114 deterministic building-
 presentation sidecars total 10,669,352 bytes. The complete 235-artifact online
-closure totals 108,065,727 descriptor bytes, so it is streamable online but is
+closure totals 112,995,678 descriptor bytes. Its schema-3 footprint-aware
+collision artifact is 7,887,271 bytes and its deterministic serialized manifest
+SHA-256 is
+`b659fdb2ca0282f1d217af9333522ff82378537465a88a509af3d17cb34da3a7`,
+so the closure is streamable online but is
 not an installable offline pack under the current 64 MiB preflight cap. Do not
 describe ordinary browser caching as an installed offline release.
 

@@ -795,6 +795,8 @@ async function start() {
       manifestUrl: WORLD_MANIFEST_URL,
       expectedReleaseId: activeWorldSelection.releaseId,
       expectedPackId: activeWorldSelection.packId,
+      expectedCollisionSchemaVersion:
+        activeWorldSelection.collisionSchemaVersion,
       enableCuratorVisualPreview: curatorReviewMode,
       enableAssetSelection: curatorReviewMode,
       initialCheckpoint: gameState.player.checkpoint,

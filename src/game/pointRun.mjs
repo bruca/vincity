@@ -1,7 +1,11 @@
 // @ts-check
 
-const MAX_GRAPH_NODES = 5_000;
-const MAX_GRAPH_EDGES = 10_000;
+// The pure router shares the builder's 250,000-road-point defensive ceiling.
+// The browser's independent 8 MiB required-artifact gate is intentionally
+// tighter for real downloads; the current v3 corridor remains well inside both
+// boundaries at 11,278 nodes / 12,928 edges.
+const MAX_GRAPH_NODES = 250_000;
+const MAX_GRAPH_EDGES = 250_000;
 const DEFAULT_ARRIVAL_RADIUS_M = 0.7;
 const TAU = Math.PI * 2;
 
@@ -27,11 +31,20 @@ function distance(left, right) {
 }
 
 function nearestNode(nodes, point) {
-  return [...nodes].sort(
-    (left, right) =>
-      distance(left, point) - distance(right, point) ||
-      left.id.localeCompare(right.id, "en"),
-  )[0];
+  let nearest = null;
+  let nearestDistanceM = Number.POSITIVE_INFINITY;
+  for (const node of nodes) {
+    const distanceM = distance(node, point);
+    if (
+      distanceM < nearestDistanceM ||
+      (distanceM === nearestDistanceM &&
+        node.id.localeCompare(nearest?.id || "", "en") < 0)
+    ) {
+      nearest = node;
+      nearestDistanceM = distanceM;
+    }
+  }
+  return nearest;
 }
 
 function closestPointOnSegment(point, start, end) {
@@ -56,44 +69,42 @@ function closestPointOnSegment(point, start, end) {
 }
 
 function nearestPedestrianDestination(
-  graph,
+  pedestrianEdges,
   nodeById,
   target,
   eligibleNodeIds = null,
 ) {
-  return graph.edges
-    .filter(
-      ({ access, from, to }) =>
-        access?.pedestrian === true &&
-        (!eligibleNodeIds ||
-          (eligibleNodeIds.has(from) && eligibleNodeIds.has(to))),
-    )
-    .map((edge) => {
-      const point = closestPointOnSegment(
-        target,
-        nodeById.get(edge.from),
-        nodeById.get(edge.to),
-      );
-      return { edge, point, distanceM: distance(point, target) };
-    })
-    .sort(
-      (left, right) =>
-        left.distanceM - right.distanceM ||
-        left.edge.id.localeCompare(right.edge.id, "en"),
-    )[0];
+  let nearest = null;
+  for (const edge of pedestrianEdges) {
+    if (
+      eligibleNodeIds &&
+      (!eligibleNodeIds.has(edge.from) || !eligibleNodeIds.has(edge.to))
+    ) {
+      continue;
+    }
+    const point = closestPointOnSegment(
+      target,
+      nodeById.get(edge.from),
+      nodeById.get(edge.to),
+    );
+    const distanceM = distance(point, target);
+    if (
+      !nearest ||
+      distanceM < nearest.distanceM ||
+      (distanceM === nearest.distanceM &&
+        edge.id.localeCompare(nearest.edge.id, "en") < 0)
+    ) {
+      nearest = { edge, point, distanceM };
+    }
+  }
+  return nearest;
 }
 
-function reachablePedestrianNodeIds(graph, startId) {
-  const neighbors = new Map(graph.nodes.map((node) => [node.id, []]));
-  for (const edge of graph.edges) {
-    if (edge.access?.pedestrian !== true) continue;
-    neighbors.get(edge.from).push(edge.to);
-    neighbors.get(edge.to).push(edge.from);
-  }
+function reachablePedestrianNodeIds(neighbors, startId) {
   const reachable = new Set([startId]);
   const pending = [startId];
-  while (pending.length > 0) {
-    const currentId = pending.shift();
+  for (let index = 0; index < pending.length; index += 1) {
+    const currentId = pending[index];
     for (const neighborId of neighbors.get(currentId)) {
       if (reachable.has(neighborId)) continue;
       reachable.add(neighborId);
@@ -103,32 +114,67 @@ function reachablePedestrianNodeIds(graph, startId) {
   return reachable;
 }
 
-function pedestrianPath(graph, startId, destinationId) {
-  if (startId === destinationId) return [startId];
-  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
-  const neighbors = new Map(graph.nodes.map((node) => [node.id, []]));
-  for (const edge of graph.edges) {
-    if (edge.access?.pedestrian !== true) continue;
-    neighbors.get(edge.from).push({ id: edge.to, cost: edge.lengthM });
-    neighbors.get(edge.to).push({ id: edge.from, cost: edge.lengthM });
-  }
-  for (const entries of neighbors.values()) {
-    entries.sort((left, right) => left.id.localeCompare(right.id, "en"));
-  }
+function compareHeapEntries(left, right) {
+  return (
+    left.distanceM - right.distanceM || left.id.localeCompare(right.id, "en")
+  );
+}
 
+function pushHeap(heap, entry) {
+  heap.push(entry);
+  let index = heap.length - 1;
+  while (index > 0) {
+    const parent = Math.floor((index - 1) / 2);
+    if (compareHeapEntries(heap[parent], entry) <= 0) break;
+    heap[index] = heap[parent];
+    index = parent;
+  }
+  heap[index] = entry;
+}
+
+function popHeap(heap) {
+  if (heap.length === 0) return null;
+  const first = heap[0];
+  const last = heap.pop();
+  if (heap.length === 0) return first;
+  let index = 0;
+  while (true) {
+    const left = index * 2 + 1;
+    if (left >= heap.length) break;
+    const right = left + 1;
+    const child =
+      right < heap.length && compareHeapEntries(heap[right], heap[left]) < 0
+        ? right
+        : left;
+    if (compareHeapEntries(heap[child], last) >= 0) break;
+    heap[index] = heap[child];
+    index = child;
+  }
+  heap[index] = last;
+  return first;
+}
+
+function pedestrianPath(nodeById, weightedNeighbors, startId, destinationId) {
+  if (startId === destinationId) return [startId];
   const distances = new Map([[startId, 0]]);
   const previous = new Map();
-  const pending = new Set([startId]);
-  while (pending.size > 0) {
-    const currentId = [...pending].sort(
-      (left, right) =>
-        distances.get(left) - distances.get(right) ||
-        left.localeCompare(right, "en"),
-    )[0];
-    pending.delete(currentId);
+  const pending = [];
+  const settled = new Set();
+  pushHeap(pending, { id: startId, distanceM: 0 });
+  while (pending.length > 0) {
+    const current = popHeap(pending);
+    const currentId = current.id;
+    if (
+      settled.has(currentId) ||
+      current.distanceM !== distances.get(currentId)
+    ) {
+      continue;
+    }
+    settled.add(currentId);
     if (currentId === destinationId) break;
-    for (const neighbor of neighbors.get(currentId)) {
-      const candidate = distances.get(currentId) + neighbor.cost;
+    for (const neighbor of weightedNeighbors.get(currentId)) {
+      if (settled.has(neighbor.id)) continue;
+      const candidate = current.distanceM + neighbor.cost;
       const known = distances.get(neighbor.id);
       if (
         known === undefined ||
@@ -136,60 +182,127 @@ function pedestrianPath(graph, startId, destinationId) {
         (Math.abs(candidate - known) <= 1e-9 &&
           currentId.localeCompare(previous.get(neighbor.id) || "", "en") < 0)
       ) {
-        distances.set(neighbor.id, candidate);
+        const shorter = known === undefined || candidate < known - 1e-9;
+        if (shorter) {
+          distances.set(neighbor.id, candidate);
+          pushHeap(pending, { id: neighbor.id, distanceM: candidate });
+        }
         previous.set(neighbor.id, currentId);
-        pending.add(neighbor.id);
       }
     }
   }
   if (!distances.has(destinationId)) return null;
-  const ids = [destinationId];
-  while (ids[0] !== startId) ids.unshift(previous.get(ids[0]));
-  return ids.map((id) => nodeById.get(id).id);
+  const reversedIds = [destinationId];
+  while (reversedIds.at(-1) !== startId) {
+    const predecessor = previous.get(reversedIds.at(-1));
+    if (!nodeById.has(predecessor)) return null;
+    reversedIds.push(predecessor);
+  }
+  return reversedIds.reverse();
 }
 
-/** Builds an immutable pedestrian waypoint route over the generated road graph. */
-export function createPointRunRoute({ start, target, roadGraph }) {
-  const nodes = roadGraph?.nodes;
-  const edges = roadGraph?.edges;
+function validateAndIndexGraph(nodes, edges) {
   if (
-    !finitePoint(start) ||
-    !finitePoint(target) ||
     !Array.isArray(nodes) ||
     nodes.length < 1 ||
     nodes.length > MAX_GRAPH_NODES ||
-    nodes.some((node) => typeof node?.id !== "string" || !finitePoint(node)) ||
     !Array.isArray(edges) ||
-    edges.length > MAX_GRAPH_EDGES ||
-    edges.some(
-      (edge) =>
-        typeof edge?.id !== "string" ||
-        typeof edge.from !== "string" ||
-        typeof edge.to !== "string" ||
-        !nodes.some(({ id }) => id === edge.from) ||
-        !nodes.some(({ id }) => id === edge.to) ||
-        !Number.isFinite(edge.lengthM) ||
-        edge.lengthM <= 0,
-    )
+    edges.length > MAX_GRAPH_EDGES
   ) {
     fail("Point-run routing requires finite points and a bounded road graph.");
   }
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const pedestrianNodeIds = new Set(
-    edges
-      .filter(({ access }) => access?.pedestrian === true)
-      .flatMap(({ from, to }) => [from, to]),
-  );
-  if (pedestrianNodeIds.size === 0) {
+
+  const nodeById = new Map();
+  const unweightedNeighbors = new Map();
+  const weightedNeighbors = new Map();
+  for (const node of nodes) {
+    if (
+      typeof node?.id !== "string" ||
+      !finitePoint(node) ||
+      nodeById.has(node.id)
+    ) {
+      fail(
+        "Point-run routing requires finite points and a bounded road graph.",
+      );
+    }
+    nodeById.set(node.id, freeze({ id: node.id, x: node.x, z: node.z }));
+    unweightedNeighbors.set(node.id, []);
+    weightedNeighbors.set(node.id, []);
+  }
+
+  const edgeIds = new Set();
+  const pedestrianEdges = [];
+  const pedestrianNodeIds = new Set();
+  for (const edge of edges) {
+    if (
+      typeof edge?.id !== "string" ||
+      edgeIds.has(edge.id) ||
+      typeof edge.from !== "string" ||
+      typeof edge.to !== "string" ||
+      !nodeById.has(edge.from) ||
+      !nodeById.has(edge.to) ||
+      !Number.isFinite(edge.lengthM) ||
+      edge.lengthM <= 0
+    ) {
+      fail(
+        "Point-run routing requires finite points and a bounded road graph.",
+      );
+    }
+    edgeIds.add(edge.id);
+    if (edge.access?.pedestrian !== true) continue;
+    pedestrianEdges.push(freeze({ id: edge.id, from: edge.from, to: edge.to }));
+    pedestrianNodeIds.add(edge.from);
+    pedestrianNodeIds.add(edge.to);
+    unweightedNeighbors.get(edge.from).push(edge.to);
+    unweightedNeighbors.get(edge.to).push(edge.from);
+    weightedNeighbors.get(edge.from).push({
+      id: edge.to,
+      cost: edge.lengthM,
+      edgeId: edge.id,
+    });
+    weightedNeighbors.get(edge.to).push({
+      id: edge.from,
+      cost: edge.lengthM,
+      edgeId: edge.id,
+    });
+  }
+  const compareNeighbor = (left, right) =>
+    left.id.localeCompare(right.id, "en") ||
+    left.cost - right.cost ||
+    left.edgeId.localeCompare(right.edgeId, "en");
+  for (const entries of unweightedNeighbors.values()) {
+    entries.sort((left, right) => left.localeCompare(right, "en"));
+  }
+  for (const entries of weightedNeighbors.values()) {
+    entries.sort(compareNeighbor);
+  }
+  return {
+    nodeById,
+    pedestrianEdges,
+    pedestrianNodes: [...pedestrianNodeIds]
+      .map((id) => nodeById.get(id))
+      .sort((left, right) => left.id.localeCompare(right.id, "en")),
+    pedestrianNodeIds,
+    unweightedNeighbors,
+    weightedNeighbors,
+  };
+}
+
+function createIndexedPointRunRoute({ start, target }, graph) {
+  if (!finitePoint(start) || !finitePoint(target)) {
+    fail("Point-run routing requires finite points and a bounded road graph.");
+  }
+  const { nodeById, pedestrianEdges, pedestrianNodes } = graph;
+  if (pedestrianNodes.length === 0) {
     return freeze({ status: "unreachable", destination: null, waypoints: [] });
   }
-  const startNode = nearestNode(
-    nodes.filter(({ id }) => pedestrianNodeIds.has(id)),
-    start,
+  const startNode = nearestNode(pedestrianNodes, start);
+  const reachableNodeIds = reachablePedestrianNodeIds(
+    graph.unweightedNeighbors,
+    startNode.id,
   );
-  const reachableNodeIds = reachablePedestrianNodeIds(roadGraph, startNode.id);
   const destination = nearestPedestrianDestination(
-    roadGraph,
+    pedestrianEdges,
     nodeById,
     target,
     reachableNodeIds,
@@ -205,26 +318,47 @@ export function createPointRunRoute({ start, target, roadGraph }) {
           distance(right, destination.point) ||
         left.id.localeCompare(right.id, "en"),
     )[0];
-  const path = pedestrianPath(roadGraph, startNode.id, destinationNode.id);
+  const path = pedestrianPath(
+    nodeById,
+    graph.weightedNeighbors,
+    startNode.id,
+    destinationNode.id,
+  );
   if (!path) {
     return freeze({ status: "unreachable", destination: null, waypoints: [] });
   }
-  const candidates = [
-    ...path.map((id) => ({ x: nodeById.get(id).x, z: nodeById.get(id).z })),
-    destination.point,
-  ];
   const waypoints = [];
   let previousPoint = start;
-  for (const point of candidates) {
+  for (const id of path) {
+    const node = nodeById.get(id);
+    const point = { x: node.x, z: node.z };
     if (distance(previousPoint, point) <= DEFAULT_ARRIVAL_RADIUS_M) continue;
     waypoints.push(point);
     previousPoint = point;
+  }
+  if (distance(previousPoint, destination.point) > DEFAULT_ARRIVAL_RADIUS_M) {
+    waypoints.push(destination.point);
   }
   return freeze({
     status: waypoints.length > 0 ? "ready" : "arrived",
     destination: destination.point,
     waypoints,
   });
+}
+
+/** Validates and indexes one immutable route graph for repeated pointer use. */
+export function createPointRunRouter(roadGraph) {
+  const graph = validateAndIndexGraph(roadGraph?.nodes, roadGraph?.edges);
+  return freeze({
+    route({ start, target }) {
+      return createIndexedPointRunRoute({ start, target }, graph);
+    },
+  });
+}
+
+/** Builds an immutable pedestrian waypoint route over the generated road graph. */
+export function createPointRunRoute({ start, target, roadGraph }) {
+  return createPointRunRouter(roadGraph).route({ start, target });
 }
 
 function signedAngleDifference(target, current) {

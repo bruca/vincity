@@ -719,6 +719,119 @@ test("world builder entrypoint rejects source provenance that differs from the r
   await assert.rejects(run(invalidJobPath), /approved registry record: path/);
 });
 
+test("city-scale collision indexes footprint shape and deduplicated pedestrian clearance", async () => {
+  const { createCityScaleCollisionDocument } =
+    await import("../src/world/build/worldBuilder.mjs");
+  const origin = {
+    crs: "EPSG:32649",
+    eastingM: 303_000,
+    northingM: 1_353_000,
+    elevationM: 0,
+  };
+  const buildings = [
+    {
+      id: "building-z",
+      kind: "building",
+      localGeometry: [
+        { x: -4, z: 0 },
+        { x: 0, z: -4 },
+        { x: 4, z: 0 },
+        { x: 0, z: 4 },
+        { x: -4, z: 0 },
+      ],
+    },
+    {
+      id: "building-a",
+      kind: "building",
+      localGeometry: [
+        { x: 130, z: -2 },
+        { x: 134, z: -2 },
+        { x: 134, z: 2 },
+        { x: 130, z: 2 },
+        { x: 130, z: -2 },
+      ],
+    },
+  ];
+  const nodes = [
+    { id: "road-node-west", x: -10, z: 0 },
+    { id: "road-node-east", x: 10, z: 0 },
+  ];
+  const pedestrianEdge = {
+    id: "road-edge-z",
+    from: "road-node-west",
+    to: "road-node-east",
+    widthM: 6,
+    access: { pedestrian: true, vehicle: true },
+  };
+  const roadGraph = {
+    nodes,
+    edges: [
+      pedestrianEdge,
+      {
+        ...pedestrianEdge,
+        id: "road-edge-a",
+        from: pedestrianEdge.to,
+        to: pedestrianEdge.from,
+      },
+      {
+        ...pedestrianEdge,
+        id: "road-edge-motorway",
+        widthM: 14,
+        access: { pedestrian: false, vehicle: true },
+      },
+    ],
+  };
+  const first = createCityScaleCollisionDocument(
+    [...buildings].reverse(),
+    origin,
+    { nodes: [...nodes].reverse(), edges: [...roadGraph.edges].reverse() },
+  );
+  const second = createCityScaleCollisionDocument(buildings, origin, roadGraph);
+
+  assert.deepEqual(first, second);
+  assert.equal(first.schemaVersion, 3);
+  assert.equal(first.representation, "building-footprint-grid-v1");
+  assert.equal(first.cellSizeM, 128);
+  assert.equal(first.coordinatePrecisionM, 0.01);
+  assert.equal(first.coordinatePrecisionRule, "decimal-to-fixed-2-v1");
+  assert.deepEqual(
+    first.obstacles.map(({ id }) => id),
+    ["building-a", "building-z"],
+  );
+  assert.deepEqual(first.obstacles[0], {
+    id: "building-a",
+    bounds: [130, -2, 134, 2],
+    footprint: buildings[1].localGeometry.map(({ x, z }) => [x, z]),
+  });
+  assert.deepEqual(first.obstacles[1], {
+    id: "building-z",
+    bounds: [-4, -4, 4, 4],
+    footprint: buildings[0].localGeometry.map(({ x, z }) => [x, z]),
+  });
+  assert.deepEqual(first.cells["1:-1"], [0]);
+  assert.deepEqual(first.cells["1:0"], [0]);
+  assert.deepEqual(first.cells["-1:-1"], [1]);
+  assert.equal(
+    Object.values(first.cells)
+      .flat()
+      .every((index) => Number.isSafeInteger(index)),
+    true,
+  );
+
+  assert.equal(
+    first.pedestrianRoadCorridors.representation,
+    "pedestrian-centerline-clearance-grid-v1",
+  );
+  assert.equal(first.pedestrianRoadCorridors.segmentCount, 1);
+  const corridorEntries = Object.values(
+    first.pedestrianRoadCorridors.cells,
+  ).flat();
+  assert.ok(corridorEntries.length > 0);
+  for (const entry of corridorEntries) {
+    assert.deepEqual(entry, [-10, 0, 10, 0, 3]);
+  }
+});
+
 test("the checked-in Nha Trang snapshot deterministically produces textured GLB and game data", async () => {
   const { buildWorldPack, serializeWorldManifest, sha256 } =
     await import("../src/world/build/worldBuilder.mjs");
@@ -798,6 +911,11 @@ test("the checked-in Nha Trang snapshot deterministically produces textured GLB 
     ({ extension }) => extension === "scene.json",
   );
   const semantic = JSON.parse(semanticAsset.bytes);
+  const collision = JSON.parse(
+    first.assets.find(({ extension }) => extension === "collision.json").bytes,
+  );
+  assert.equal(collision.schemaVersion, 1);
+  assert.equal("representation" in collision, false);
   assert.equal(
     semantic.features.filter(({ kind }) => kind === "building").length,
     17,
@@ -986,6 +1104,11 @@ test("the v2 expansion uses a flat compact diorama without changing canonical wo
   const semantic = JSON.parse(
     pack.assets.find(({ extension }) => extension === "scene.json").bytes,
   );
+  const collision = JSON.parse(
+    pack.assets.find(({ extension }) => extension === "collision.json").bytes,
+  );
+  assert.equal(collision.schemaVersion, 1);
+  assert.equal("representation" in collision, false);
   const buildings = semantic.features.filter(({ kind }) => kind === "building");
   assert.equal(buildings.length, 392);
   assert.equal(

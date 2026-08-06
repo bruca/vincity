@@ -74,7 +74,7 @@ import {
   ambientTrafficPoses,
   createAmbientTrafficRoutes,
 } from "../game/ambientTraffic.mjs";
-import { createPointRunRoute, pointRunIntent } from "../game/pointRun.mjs";
+import { createPointRunRouter, pointRunIntent } from "../game/pointRun.mjs";
 import { createBabylonKenneyActors } from "./babylonKenneyActors.mjs";
 import { createBabylonScenicBackdrop } from "./babylonScenicBackdrop.mjs";
 import {
@@ -759,6 +759,7 @@ export async function createBabylonWorld({
   manifestUrl,
   expectedReleaseId,
   expectedPackId,
+  expectedCollisionSchemaVersion,
   enableCuratorVisualPreview = false,
   enableAssetSelection = false,
   initialCheckpoint = null,
@@ -781,6 +782,9 @@ export async function createBabylonWorld({
     "release ID",
   );
   const activePackId = expectedWorldIdentifier(expectedPackId, "pack ID");
+  if (![1, 2, 3].includes(expectedCollisionSchemaVersion)) {
+    throw new Error("The selected collision schema version is invalid.");
+  }
   if (typeof enableCuratorVisualPreview !== "boolean") {
     throw new Error("The curator-preview capability flag is invalid.");
   }
@@ -912,6 +916,7 @@ export async function createBabylonWorld({
   let renderSelectionSequence = 0;
   let lastPlayerFollowStreamingPosition = null;
   let movementSession;
+  let pointRunRouter;
   let pointRunSession = null;
   let vehicleFleetSession;
   let vehicleAnchorFactory;
@@ -1059,6 +1064,7 @@ export async function createBabylonWorld({
     const tileIndexBytes = requiredWorldArtifacts["world-tile-index"];
     semantic = JSON.parse(new TextDecoder().decode(semanticBytes));
     navigation = JSON.parse(new TextDecoder().decode(navigationBytes));
+    pointRunRouter = createPointRunRouter(navigation.roadGraph);
     collision = JSON.parse(new TextDecoder().decode(collisionBytes));
     tileIndex = JSON.parse(new TextDecoder().decode(tileIndexBytes));
     if (usesKenneyCityPresentation(manifest)) {
@@ -1301,6 +1307,7 @@ export async function createBabylonWorld({
       navigation,
       collision,
       checkpoint: initialCheckpoint,
+      expectedCollisionSchemaVersion,
     });
     vehicleFleetSession = createWorldVehicleFleetSession({
       manifest,
@@ -1308,6 +1315,7 @@ export async function createBabylonWorld({
       collision,
       checkpoint: initialVehicleFleetCheckpoint,
       riderId: SOLO_RIDER_ID,
+      expectedCollisionSchemaVersion,
     });
     renderTiles = createBabylonRenderTileStreamer({
       scene,
@@ -1792,10 +1800,9 @@ export async function createBabylonWorld({
 
   function startPointRun(target) {
     if (transport !== "walking") return false;
-    const route = createPointRunRoute({
+    const route = pointRunRouter.route({
       start: currentPose(),
       target,
-      roadGraph: navigation.roadGraph,
     });
     if (route.status === "unreachable") {
       clearPointRun("unreachable");
@@ -2715,7 +2722,12 @@ export async function createBabylonWorld({
         position.northingM <= bounds.maxNorthingM &&
         position.elevationM >= bounds.minElevationM &&
         position.elevationM <= bounds.maxElevationM;
-      if (!insideBounds || !isLocalPoseWalkable(localPose, collision)) continue;
+      if (
+        !insideBounds ||
+        !isLocalPoseWalkable(localPose, movementSession.collision)
+      ) {
+        continue;
+      }
       return {
         ...position,
         headingRad: vehicle.headingRad,
@@ -2789,6 +2801,7 @@ export async function createBabylonWorld({
         navigation,
         collision,
         checkpoint: exitCheckpoint,
+        expectedCollisionSchemaVersion,
       });
       transport = "walking";
     }

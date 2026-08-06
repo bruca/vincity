@@ -71,18 +71,62 @@ test(
       4096,
     );
 
-    const collision = JSON.parse(assetFor("collision").bytes);
-    assert.equal(collision.schemaVersion, 2);
-    assert.equal(
-      collision.representation,
-      "conservative-building-aabb-grid-v1",
-    );
+    let collision = JSON.parse(assetFor("collision").bytes);
+    assert.equal(collision.schemaVersion, 3);
+    assert.equal(collision.representation, "building-footprint-grid-v1");
+    assert.equal(collision.obstacles.length, 30307);
     assert.ok(Object.keys(collision.cells).length > 1_000);
+    assert.equal(
+      collision.pedestrianRoadCorridors.representation,
+      "pedestrian-centerline-clearance-grid-v1",
+    );
+    assert.equal(collision.pedestrianRoadCorridors.segmentCount, 12928);
 
     const navigation = JSON.parse(assetFor("navigation-preview").bytes);
     assert.equal("roadCenterlines" in navigation, false);
-    const { createWorldMovementSession } =
-      await import("../src/client/worldMovement.mjs");
+    const { createPointRunRoute } = await import("../src/game/pointRun.mjs");
+    const cityScaleRoute = createPointRunRoute({
+      start: navigation.safeSpawns[0].position,
+      target: navigation.roadGraph.nodes.at(-1),
+      roadGraph: navigation.roadGraph,
+    });
+    assert.notEqual(cityScaleRoute.status, "unreachable");
+    const {
+      createWorldMovementSession,
+      isLocalPoseWalkable,
+      prepareWorldCollisionDocument,
+    } = await import("../src/client/worldMovement.mjs");
+    collision = prepareWorldCollisionDocument({
+      collision,
+      origin: pack.manifest.coordinateSystem.origin,
+      navigation,
+      expectedBuildingCount:
+        pack.manifest.coverage.normalizedFeatureCounts.building,
+    });
+    assert.ok(collision, "the v3 collision artifact must cross-validate");
+    const nodesById = new Map(
+      navigation.roadGraph.nodes.map((node) => [node.id, node]),
+    );
+    const blockedRoadSamples = [];
+    for (const edge of navigation.roadGraph.edges) {
+      if (edge.access?.pedestrian !== true) continue;
+      const start = nodesById.get(edge.from);
+      const end = nodesById.get(edge.to);
+      for (const ratio of [0, 0.5, 1]) {
+        const point = {
+          x: start.x + (end.x - start.x) * ratio,
+          z: start.z + (end.z - start.z) * ratio,
+        };
+        if (isLocalPoseWalkable(point, collision)) continue;
+        blockedRoadSamples.push({ edgeId: edge.id, ratio });
+        break;
+      }
+    }
+    assert.deepEqual(
+      blockedRoadSamples,
+      [],
+      "pedestrian road endpoints and midpoints must not be blocked by building footprints",
+    );
     const { createWorldVehicleFleetSession } =
       await import("../src/client/worldVehicleFleet.mjs");
     assert.equal(
@@ -203,7 +247,7 @@ test(
     }
     assert.equal(
       sha256(serializeWorldManifest(pack.manifest)),
-      "6b908ffdd62da07dcd5548879e7ecba11a80b2ccdc6cf202e8f683725f9e9059",
+      "b659fdb2ca0282f1d217af9333522ff82378537465a88a509af3d17cb34da3a7",
     );
   },
 );

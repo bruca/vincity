@@ -9,6 +9,17 @@ import {
   cloneJson,
   deepFreeze,
 } from "../engine/contracts.mjs";
+import {
+  isSupportedCollisionDocument,
+  prepareWorldCollisionDocument,
+  prepareWorldCollisionForSession,
+} from "./worldCollision.mjs";
+
+export {
+  isSupportedCollisionDocument,
+  prepareWorldCollisionDocument,
+  prepareWorldCollisionForSession,
+};
 
 const LOCAL_MARGIN_M = 2;
 const PLAYER_RADIUS_M = 0.42;
@@ -16,6 +27,8 @@ const FIXED_STEP_SECONDS = 1 / 60;
 const WALK_SPEED_MPS = 1.65;
 const SPRINT_SPEED_MPS = 4.8;
 const TWO_PI = Math.PI * 2;
+const MAX_COLLISION_REFERENCES_PER_CELL = 4_096;
+const MAX_COLLISION_FOOTPRINT_POINTS = 4_096;
 
 function fail(code, message) {
   throw new EngineContractError(code, message);
@@ -62,6 +75,20 @@ export function movementLocalPose(state, origin) {
   });
 }
 
+function finiteCollisionPoint(point) {
+  return Array.isArray(point)
+    ? point.length === 2 && point.every(Number.isFinite)
+    : finiteLocalPoint(point);
+}
+
+function collisionPointX(point) {
+  return Array.isArray(point) ? point[0] : point.x;
+}
+
+function collisionPointZ(point) {
+  return Array.isArray(point) ? point[1] : point.z;
+}
+
 function pointInPolygon(point, ring) {
   let inside = false;
   for (
@@ -71,9 +98,13 @@ function pointInPolygon(point, ring) {
   ) {
     const a = ring[current];
     const b = ring[previous];
+    const ax = collisionPointX(a);
+    const az = collisionPointZ(a);
+    const bx = collisionPointX(b);
+    const bz = collisionPointZ(b);
     const crosses =
-      a.z > point.z !== b.z > point.z &&
-      point.x < ((b.x - a.x) * (point.z - a.z)) / (b.z - a.z) + a.x;
+      az > point.z !== bz > point.z &&
+      point.x < ((bx - ax) * (point.z - az)) / (bz - az) + ax;
     if (crosses) inside = !inside;
   }
   return inside;
@@ -87,20 +118,6 @@ function collisionSamples(point, radiusM) {
     { x: point.x, z: point.z + radiusM },
     { x: point.x, z: point.z - radiusM },
   ];
-}
-
-export function isSupportedCollisionDocument(collision) {
-  return (
-    Array.isArray(collision?.obstacles) ||
-    (collision?.schemaVersion === 2 &&
-      collision?.representation === "conservative-building-aabb-grid-v1" &&
-      Number.isFinite(collision?.cellSizeM) &&
-      collision.cellSizeM > 0 &&
-      collision.cellSizeM <= 1_024 &&
-      collision?.cells &&
-      typeof collision.cells === "object" &&
-      !Array.isArray(collision.cells))
-  );
 }
 
 function sampleIntersectsCollisionGrid(sample, collision) {
@@ -121,6 +138,116 @@ function sampleIntersectsCollisionGrid(sample, collision) {
   );
 }
 
+function finiteBounds(bounds) {
+  return (
+    Array.isArray(bounds) &&
+    bounds.length === 4 &&
+    bounds.every(Number.isFinite) &&
+    bounds[0] <= bounds[2] &&
+    bounds[1] <= bounds[3]
+  );
+}
+
+function sampleIntersectsFootprintGrid(sample, collision) {
+  const key = `${Math.floor(sample.x / collision.cellSizeM)}:${Math.floor(
+    sample.z / collision.cellSizeM,
+  )}`;
+  const obstacleIndexes = collision.cells[key];
+  if (obstacleIndexes === undefined) return "clear";
+  if (
+    !Array.isArray(obstacleIndexes) ||
+    obstacleIndexes.length > MAX_COLLISION_REFERENCES_PER_CELL
+  ) {
+    return "invalid";
+  }
+  let blocked = false;
+  for (const obstacleIndex of obstacleIndexes) {
+    if (
+      !Number.isSafeInteger(obstacleIndex) ||
+      obstacleIndex < 0 ||
+      obstacleIndex >= collision.obstacles.length
+    ) {
+      return "invalid";
+    }
+    const obstacle = collision.obstacles[obstacleIndex];
+    if (
+      typeof obstacle?.id !== "string" ||
+      !finiteBounds(obstacle.bounds) ||
+      !Array.isArray(obstacle.footprint) ||
+      obstacle.footprint.length < 3 ||
+      obstacle.footprint.length > MAX_COLLISION_FOOTPRINT_POINTS ||
+      obstacle.footprint.some((point) => !finiteCollisionPoint(point))
+    ) {
+      return "invalid";
+    }
+    if (
+      sample.x < obstacle.bounds[0] ||
+      sample.z < obstacle.bounds[1] ||
+      sample.x > obstacle.bounds[2] ||
+      sample.z > obstacle.bounds[3]
+    ) {
+      continue;
+    }
+    if (pointInPolygon(sample, obstacle.footprint)) blocked = true;
+  }
+  return blocked ? "blocked" : "clear";
+}
+
+function pointToSegmentDistance(point, start, end) {
+  const deltaX = end.x - start.x;
+  const deltaZ = end.z - start.z;
+  const lengthSquared = deltaX * deltaX + deltaZ * deltaZ;
+  if (lengthSquared === 0) {
+    return Math.hypot(point.x - start.x, point.z - start.z);
+  }
+  const ratio = Math.max(
+    0,
+    Math.min(
+      1,
+      ((point.x - start.x) * deltaX + (point.z - start.z) * deltaZ) /
+        lengthSquared,
+    ),
+  );
+  return Math.hypot(
+    point.x - (start.x + ratio * deltaX),
+    point.z - (start.z + ratio * deltaZ),
+  );
+}
+
+function hasPedestrianRoadClearance(point, collision, radiusM) {
+  const key = `${Math.floor(point.x / collision.cellSizeM)}:${Math.floor(
+    point.z / collision.cellSizeM,
+  )}`;
+  const segments = collision.pedestrianRoadCorridors.cells[key];
+  if (
+    !Array.isArray(segments) ||
+    segments.length > MAX_COLLISION_REFERENCES_PER_CELL
+  ) {
+    return false;
+  }
+  return segments.some((segment) => {
+    if (
+      !Array.isArray(segment) ||
+      segment.length !== 5 ||
+      !segment.every(Number.isFinite)
+    ) {
+      return false;
+    }
+    const [startX, startZ, endX, endZ, halfWidthM] = segment;
+    const clearanceM = halfWidthM - radiusM;
+    return (
+      halfWidthM > 0 &&
+      halfWidthM <= 40 &&
+      clearanceM >= 0 &&
+      pointToSegmentDistance(
+        point,
+        { x: startX, z: startZ },
+        { x: endX, z: endZ },
+      ) <= clearanceM
+    );
+  });
+}
+
 export function isLocalPoseWalkable(
   localPose,
   collision,
@@ -139,6 +266,17 @@ export function isLocalPoseWalkable(
   if (collision.schemaVersion === 2) {
     return !samples.some((sample) =>
       sampleIntersectsCollisionGrid(sample, collision),
+    );
+  }
+  if (collision.schemaVersion === 3) {
+    const sampleStates = samples.map((sample) =>
+      sampleIntersectsFootprintGrid(sample, collision),
+    );
+    if (sampleStates.includes("invalid")) return false;
+    const intersectsBuilding = sampleStates.includes("blocked");
+    return (
+      !intersectsBuilding ||
+      hasPedestrianRoadClearance(localPose, collision, radiusM)
     );
   }
   const obstacles = collision.obstacles;
@@ -207,12 +345,14 @@ export function createWorldMovementSession(input) {
   let navigation;
   let collision;
   let checkpoint;
+  let expectedCollisionSchemaVersion;
   try {
     ({
       manifest,
       navigation,
       collision,
       checkpoint = null,
+      expectedCollisionSchemaVersion,
     } = cloneJson(input, "world movement input"));
   } catch {
     fail(
@@ -221,6 +361,12 @@ export function createWorldMovementSession(input) {
     );
   }
   const origin = manifest?.coordinateSystem?.origin;
+  collision = prepareWorldCollisionForSession({
+    collision,
+    manifest,
+    navigation,
+    expectedSchemaVersion: expectedCollisionSchemaVersion,
+  });
   const spawn = navigation?.safeSpawns?.[0];
   const nodes = navigation?.roadGraph?.nodes;
   if (
@@ -301,25 +447,6 @@ export function movementCheckpoint(session) {
     spawnId: spawnRef.id,
     spawnVersion: spawnRef.version,
   });
-}
-
-function pointToSegmentDistance(point, start, end) {
-  const dx = end.x - start.x;
-  const dz = end.z - start.z;
-  const lengthSquared = dx * dx + dz * dz;
-  if (lengthSquared === 0)
-    return Math.hypot(point.x - start.x, point.z - start.z);
-  const ratio = Math.max(
-    0,
-    Math.min(
-      1,
-      ((point.x - start.x) * dx + (point.z - start.z) * dz) / lengthSquared,
-    ),
-  );
-  return Math.hypot(
-    point.x - (start.x + ratio * dx),
-    point.z - (start.z + ratio * dz),
-  );
 }
 
 export function nearestNamedRoad(localPose, navigation) {

@@ -395,45 +395,171 @@ function axisAlignedBounds(points) {
   );
 }
 
-function createCityScaleCollisionDocument(features, origin) {
-  const cellSizeM = 128;
-  const cells = new Map();
-  for (const feature of features) {
-    if (feature.kind !== "building") continue;
-    const bounds = axisAlignedBounds(feature.localGeometry);
-    const obstacle = [bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ];
-    const minimumEastingIndex = Math.floor(bounds.minX / cellSizeM);
-    const maximumEastingIndex = Math.floor(bounds.maxX / cellSizeM);
-    const minimumNorthingIndex = Math.floor(bounds.minZ / cellSizeM);
-    const maximumNorthingIndex = Math.floor(bounds.maxZ / cellSizeM);
+const COLLISION_COORDINATE_PRECISION_M = 0.01;
+
+function collisionCoordinate(value) {
+  const quantized = Number(value.toFixed(2));
+  return Object.is(quantized, -0) ? 0 : quantized;
+}
+
+function pairBounds(points) {
+  return points.reduce(
+    (bounds, [x, z]) => ({
+      minX: Math.min(bounds.minX, x),
+      minZ: Math.min(bounds.minZ, z),
+      maxX: Math.max(bounds.maxX, x),
+      maxZ: Math.max(bounds.maxZ, z),
+    }),
+    { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity },
+  );
+}
+
+function orderedSegment(start, end) {
+  return start.x < end.x || (start.x === end.x && start.z <= end.z)
+    ? [start, end]
+    : [end, start];
+}
+
+function compareNumberTuples(left, right) {
+  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return left.length - right.length;
+}
+
+function addCellReferences(cells, bounds, cellSizeM, value) {
+  const minimumEastingIndex = Math.floor(bounds.minX / cellSizeM);
+  const maximumEastingIndex = Math.floor(bounds.maxX / cellSizeM);
+  const minimumNorthingIndex = Math.floor(bounds.minZ / cellSizeM);
+  const maximumNorthingIndex = Math.floor(bounds.maxZ / cellSizeM);
+  for (
+    let eastingIndex = minimumEastingIndex;
+    eastingIndex <= maximumEastingIndex;
+    eastingIndex += 1
+  ) {
     for (
-      let eastingIndex = minimumEastingIndex;
-      eastingIndex <= maximumEastingIndex;
-      eastingIndex += 1
+      let northingIndex = minimumNorthingIndex;
+      northingIndex <= maximumNorthingIndex;
+      northingIndex += 1
     ) {
-      for (
-        let northingIndex = minimumNorthingIndex;
-        northingIndex <= maximumNorthingIndex;
-        northingIndex += 1
-      ) {
-        const key = `${eastingIndex}:${northingIndex}`;
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push(obstacle);
-      }
+      const key = `${eastingIndex}:${northingIndex}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(value);
     }
   }
+}
+
+function orderedCells(cells, compareValues = null) {
+  return Object.fromEntries(
+    [...cells.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, values]) => [
+        key,
+        compareValues ? [...values].sort(compareValues) : values,
+      ]),
+  );
+}
+
+/**
+ * Build the whole-pack v3 collision query document. Buildings retain their
+ * admitted outer footprint at declared centimetre precision; the grid is only
+ * a deterministic broad phase. Pedestrian corridors use the same normalized
+ * navigation centerlines and sourced-or-versioned-inferred widths as the
+ * rendered roads.
+ */
+export function createCityScaleCollisionDocument(features, origin, roadGraph) {
+  const cellSizeM = 128;
+  const obstacles = features
+    .filter(({ kind }) => kind === "building")
+    .sort((left, right) => left.id.localeCompare(right.id))
+    .map(({ id, localGeometry }) => {
+      const footprint = localGeometry.map(({ x, z }) => [
+        collisionCoordinate(x),
+        collisionCoordinate(z),
+      ]);
+      const bounds = pairBounds(footprint);
+      return {
+        id,
+        bounds: [bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ],
+        footprint,
+      };
+    });
+  const cells = new Map();
+  obstacles.forEach(({ bounds }, obstacleIndex) => {
+    addCellReferences(
+      cells,
+      {
+        minX: bounds[0],
+        minZ: bounds[1],
+        maxX: bounds[2],
+        maxZ: bounds[3],
+      },
+      cellSizeM,
+      obstacleIndex,
+    );
+  });
+
+  const nodeById = new Map(
+    (roadGraph?.nodes || []).map((node) => [node.id, node]),
+  );
+  const pedestrianSegments = new Map();
+  for (const edge of [...(roadGraph?.edges || [])].sort((left, right) =>
+    left.id.localeCompare(right.id),
+  )) {
+    if (edge.access?.pedestrian !== true) continue;
+    const start = nodeById.get(edge.from);
+    const end = nodeById.get(edge.to);
+    if (!start || !end) continue;
+    const [first, second] = orderedSegment(start, end);
+    const halfWidthM =
+      Number.isFinite(edge.widthM) && edge.widthM > 0 ? edge.widthM / 2 : 1;
+    const segment = [
+      collisionCoordinate(first.x),
+      collisionCoordinate(first.z),
+      collisionCoordinate(second.x),
+      collisionCoordinate(second.z),
+      collisionCoordinate(halfWidthM),
+    ];
+    const key = segment.join(":");
+    if (!pedestrianSegments.has(key)) pedestrianSegments.set(key, segment);
+  }
+  const corridorCells = new Map();
+  for (const segment of [...pedestrianSegments.values()].sort(
+    compareNumberTuples,
+  )) {
+    const [startX, startZ, endX, endZ, halfWidthM] = segment;
+    addCellReferences(
+      corridorCells,
+      {
+        minX: Math.min(startX, endX) - halfWidthM,
+        minZ: Math.min(startZ, endZ) - halfWidthM,
+        maxX: Math.max(startX, endX) + halfWidthM,
+        maxZ: Math.max(startZ, endZ) + halfWidthM,
+      },
+      cellSizeM,
+      segment,
+    );
+  }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     crs: "EPSG:32649-local",
     origin,
-    representation: "conservative-building-aabb-grid-v1",
+    representation: "building-footprint-grid-v1",
     cellSizeM,
-    cells: Object.fromEntries(
-      [...cells.entries()].sort(([left], [right]) => left.localeCompare(right)),
-    ),
+    coordinatePrecisionM: COLLISION_COORDINATE_PRECISION_M,
+    coordinatePrecisionRule: "decimal-to-fixed-2-v1",
+    obstacles,
+    cells: orderedCells(cells),
+    pedestrianRoadCorridors: {
+      representation: "pedestrian-centerline-clearance-grid-v1",
+      halfWidthRule: "generated-road-width-half-v1",
+      widthEvidence: "navigation-edge-widthM-sourced-or-versioned-inference",
+      segmentCount: pedestrianSegments.size,
+      cells: orderedCells(corridorCells, compareNumberTuples),
+    },
     limitations: [
-      "Collision uses conservative axis-aligned bounds and can block corners outside a rotated footprint.",
-      "The render products retain the complete source-derived footprint geometry.",
+      "Building collision preserves admitted outer-footprint shape at declared centimetre precision; source holes excluded during normalization are not reconstructed.",
+      "Pedestrian road corridors are deterministic centerline clearance metadata, not surveyed sidewalks or a pedestrian navmesh.",
     ],
   };
 }
@@ -748,8 +874,9 @@ export function buildWorldPack({
       : {}),
     features: semanticFeatures,
   };
+  const roadGraph = createNavigationGraph(projectedFeatures);
   const collisionDocument = resolvedRecipe.cityScale
-    ? createCityScaleCollisionDocument(projectedFeatures, origin)
+    ? createCityScaleCollisionDocument(projectedFeatures, origin, roadGraph)
     : {
         schemaVersion: 1,
         crs: "EPSG:32649-local",
@@ -762,7 +889,6 @@ export function buildWorldPack({
             heightM: properties.heightM,
           })),
       };
-  const roadGraph = createNavigationGraph(projectedFeatures);
   const navigationDocument = {
     schemaVersion: 1,
     crs: "EPSG:32649-local",

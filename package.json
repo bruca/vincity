@@ -20,7 +20,8 @@
     "world:stage:reviewed-visual": "npm run validate:licenses && node scripts/promote-approved-visual.js",
     "foundry:run": "npm run validate:licenses && node scripts/run-foundry-job.js",
     "world:street-imagery": "npm run validate:licenses && node scripts/run-street-imagery-worker.js",
-    "build:client": "npm run world:build && node scripts/prepare-client-public.js && vite build",
+    "build:client": "npm run world:build && npm run build:client:from-verified-world",
+    "build:client:from-verified-world": "npm run validate:licenses && node scripts/prepare-client-public.js && vite build",
     "build:client:development": "npm run world:build:development && vite build --mode development-preview",
     "build:client:curator-review": "vite build --mode curator-review",
     "serve:curator-preview": "vite --mode curator-review --host 127.0.0.1",
@@ -37,7 +38,8 @@
     "validate:data": "node scripts/validate-data-sources.js",
     "validate:skills": "node scripts/validate-skills.js",
     "validate:workflows": "node scripts/validate-workflows.js",
-    "check": "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage && npm run build"
+    "verify": "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage",
+    "check": "npm run verify && npm run build"
   },
   "dependencies": {
     "@babylonjs/core": "9.19.0",

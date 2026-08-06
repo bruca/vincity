@@ -242,3 +242,23 @@ test("world fleet validates generated spawns and ignores unsafe checkpoints", as
   });
   assert.equal(recovered.usedCheckpoint, false);
 });
+
+test("v3 fleet rejects a legacy collision-schema downgrade", async () => {
+  const { createWorldVehicleFleetSession } =
+    await import("../src/client/worldVehicleFleet.mjs");
+  const input = fixture();
+  input.manifest.releaseId = "nha-trang-downtown-v3";
+  input.manifest.recipe = {
+    id: "downtown-corridor-streaming",
+    version: "1.0.0",
+  };
+  input.collision = {
+    schemaVersion: 2,
+    representation: "conservative-building-aabb-grid-v1",
+    cellSizeM: 128,
+    cells: {},
+  };
+  assert.throws(() => createWorldVehicleFleetSession(input), {
+    code: "invalid_world_vehicle_fleet_input",
+  });
+});

@@ -195,3 +195,23 @@ test("world scooter rejects missing and unsafe pack contracts", async () => {
     code: "unsafe_world_scooter_spawn",
   });
 });
+
+test("v3 scooter rejects a legacy collision-schema downgrade", async () => {
+  const { createWorldScooterSession } =
+    await import("../src/client/worldScooter.mjs");
+  const input = fixture();
+  input.manifest.releaseId = "nha-trang-downtown-v3";
+  input.manifest.recipe = {
+    id: "downtown-corridor-streaming",
+    version: "1.0.0",
+  };
+  input.collision = {
+    schemaVersion: 2,
+    representation: "conservative-building-aabb-grid-v1",
+    cellSizeM: 128,
+    cells: {},
+  };
+  assert.throws(() => createWorldScooterSession(input), {
+    code: "invalid_world_scooter_input",
+  });
+});

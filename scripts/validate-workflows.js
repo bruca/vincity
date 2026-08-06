@@ -24,6 +24,13 @@ const softwarePolicy = validatePolicy(
     ),
   ),
 );
+const packageScripts = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"),
+).scripts;
+const REQUIRED_VERIFY_SCRIPT =
+  "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage";
+const REQUIRED_VERIFIED_CLIENT_SCRIPT =
+  "npm run validate:licenses && node scripts/prepare-client-public.js && vite build";
 
 function commaSeparatedValues(value) {
   return String(value || "")
@@ -228,8 +235,31 @@ if (
   throw new Error("The OpenAI secret may exist only in the generation job.");
 }
 
-const dependencyReview =
-  parseWorkflow("ci.yml").workflow.jobs["dependency-review"];
+const ciWorkflow = parseWorkflow("ci.yml").workflow;
+const ciQuality = ciWorkflow.jobs?.quality;
+const ciQualityCommands = (ciQuality?.steps || [])
+  .map(({ run }) => (typeof run === "string" ? run.trim() : null))
+  .filter(Boolean);
+const requiredCiQualityCommands = [
+  "npm ci",
+  "npm run verify",
+  "npm run build",
+  "shellcheck scripts/*.sh",
+  "bash scripts/run-actionlint.sh",
+  "npm audit --omit=dev --audit-level=high",
+];
+if (
+  !ciQuality ||
+  ciQuality["timeout-minutes"] < 30 ||
+  JSON.stringify(ciQualityCommands) !==
+    JSON.stringify(requiredCiQualityCommands)
+) {
+  throw new Error(
+    "ci.yml:quality must retain installation, verification, deployable packaging, shell, workflow, and production-audit gates in separate steps under a 30-minute city-scale timeout.",
+  );
+}
+
+const dependencyReview = ciWorkflow.jobs["dependency-review"];
 const dependencyReviewStep = dependencyReview?.steps?.find((step) =>
   step.uses?.startsWith("actions/dependency-review-action@"),
 );
@@ -247,6 +277,36 @@ if (
 ) {
   throw new Error(
     "ci.yml dependency review must enforce every software-policy license across all scopes.",
+  );
+}
+
+const pagesWorkflow = parseWorkflow("pages.yml").workflow;
+const pagesBuild = pagesWorkflow.jobs?.build;
+const pagesBuildCommands = (pagesBuild?.steps || [])
+  .map(({ run }) => (typeof run === "string" ? run.trim() : null))
+  .filter(Boolean);
+const requiredPagesBuildCommands = [
+  "npm run verify",
+  "npm run world:build",
+  "npm run build:client:from-verified-world",
+];
+if (
+  packageScripts?.verify !== REQUIRED_VERIFY_SCRIPT ||
+  packageScripts?.check !== "npm run verify && npm run build" ||
+  packageScripts?.["build:client"] !==
+    "npm run world:build && npm run build:client:from-verified-world" ||
+  packageScripts?.["build:client:from-verified-world"] !==
+    REQUIRED_VERIFIED_CLIENT_SCRIPT ||
+  !pagesBuild ||
+  pagesBuild["timeout-minutes"] < 30 ||
+  requiredPagesBuildCommands.some(
+    (command, index) => pagesBuildCommands[index + 1] !== command,
+  ) ||
+  pagesBuildCommands.length !== requiredPagesBuildCommands.length + 1 ||
+  pagesBuildCommands[0] !== "npm ci"
+) {
+  throw new Error(
+    "The package scripts and pages.yml:build must retain the full verification gate, install with npm ci, build the v3 world exactly once, and package that verified closure in separately timed steps with a 30-minute city-scale timeout.",
   );
 }
 

@@ -276,6 +276,161 @@ test("city-scale collision checks only the local conservative grid cell", async 
   );
 });
 
+test("footprint collision keeps empty bounding-box corners and pedestrian roads walkable", async () => {
+  const {
+    isLocalPoseWalkable,
+    isSupportedCollisionDocument,
+    prepareWorldCollisionDocument,
+  } = await import("../src/client/worldMovement.mjs");
+  const origin = {
+    crs: "EPSG:32649",
+    eastingM: 303_000,
+    northingM: 1_353_000,
+  };
+  const navigation = {
+    schemaVersion: 1,
+    crs: "EPSG:32649-local",
+    origin,
+    roadGraph: {
+      nodes: [
+        { id: "road-west", x: -4, z: 0 },
+        { id: "road-east", x: 4, z: 0 },
+      ],
+      edges: [
+        {
+          id: "road-segment",
+          from: "road-west",
+          to: "road-east",
+          lengthM: 8,
+          widthM: 4,
+          access: { pedestrian: true, vehicle: true },
+        },
+      ],
+    },
+  };
+  const collisionDocument = () => ({
+    schemaVersion: 3,
+    crs: "EPSG:32649-local",
+    origin: { ...origin },
+    representation: "building-footprint-grid-v1",
+    cellSizeM: 128,
+    coordinatePrecisionM: 0.01,
+    coordinatePrecisionRule: "decimal-to-fixed-2-v1",
+    obstacles: [
+      {
+        id: "rotated-building",
+        bounds: [-2, -2, 2, 2],
+        footprint: [
+          [0, -2],
+          [2, 0],
+          [0, 2],
+          [-2, 0],
+          [0, -2],
+        ],
+      },
+    ],
+    cells: { "0:0": [0], "-1:-1": [0], "-1:0": [0], "0:-1": [0] },
+    pedestrianRoadCorridors: {
+      representation: "pedestrian-centerline-clearance-grid-v1",
+      halfWidthRule: "generated-road-width-half-v1",
+      widthEvidence: "navigation-edge-widthM-sourced-or-versioned-inference",
+      segmentCount: 1,
+      cells: {
+        "-1:-1": [[-4, 0, 4, 0, 2]],
+        "-1:0": [[-4, 0, 4, 0, 2]],
+        "0:-1": [[-4, 0, 4, 0, 2]],
+        "0:0": [[-4, 0, 4, 0, 2]],
+      },
+    },
+    limitations: ["Test collision product."],
+  });
+  const collision = collisionDocument();
+
+  assert.equal(isSupportedCollisionDocument(collision), false);
+  assert.equal(isLocalPoseWalkable({ x: 0, z: 0 }, collision), false);
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision,
+      origin,
+      navigation,
+      expectedBuildingCount: 1,
+    }),
+    collision,
+  );
+  assert.equal(isSupportedCollisionDocument(collision), true);
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision,
+      origin: { ...origin, eastingM: origin.eastingM + 1 },
+      navigation,
+      expectedBuildingCount: 1,
+    }),
+    null,
+    "a prepared snapshot cannot be rebound to another release origin",
+  );
+  assert.equal(
+    isLocalPoseWalkable({ x: 1.8, z: 1.8 }, collision, 0),
+    true,
+    "the empty corner of the broad-phase bounds must remain open",
+  );
+  assert.equal(
+    isLocalPoseWalkable({ x: 0, z: 0.5 }, collision),
+    true,
+    "a source-derived pedestrian road corridor wins an overlapping building conflict",
+  );
+  assert.equal(isLocalPoseWalkable({ x: 0, z: 1.7 }, collision), false);
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision: { ...collisionDocument(), cells: {} },
+      origin,
+      navigation,
+      expectedBuildingCount: 1,
+    }),
+    null,
+  );
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision: {
+        ...collisionDocument(),
+        origin: { ...origin, eastingM: origin.eastingM + 1 },
+      },
+      origin,
+      navigation,
+      expectedBuildingCount: 1,
+    }),
+    null,
+  );
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision: {
+        ...collisionDocument(),
+        obstacles: [
+          {
+            ...collisionDocument().obstacles[0],
+            bounds: [-3, -2, 2, 2],
+          },
+        ],
+      },
+      origin,
+      navigation,
+      expectedBuildingCount: 1,
+    }),
+    null,
+  );
+  const forgedCorridor = collisionDocument();
+  forgedCorridor.pedestrianRoadCorridors.cells["0:0"] = [[-4, 0, 4, 0, 3]];
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision: forgedCorridor,
+      origin,
+      navigation,
+      expectedBuildingCount: 1,
+    }),
+    null,
+    "forged clearance that is not bound to the navigation width fails closed",
+  );
+});
+
 test("nearest road orientation uses only named semantic centerlines", async () => {
   const { nearestNamedRoad } = await import("../src/client/worldMovement.mjs");
   const { navigation } = fixture();
@@ -330,4 +485,33 @@ test("world movement validates pack contracts and spawn collision", async () => 
   assert.throws(() => createWorldMovementSession(unsafe), {
     code: "unsafe_world_spawn",
   });
+});
+
+test("v3 movement rejects a legacy collision-schema downgrade", async () => {
+  const { createWorldMovementSession } =
+    await import("../src/client/worldMovement.mjs");
+  const collision = {
+    schemaVersion: 2,
+    representation: "conservative-building-aabb-grid-v1",
+    cellSizeM: 128,
+    cells: {},
+  };
+  const releaseBound = fixture({ collision });
+  releaseBound.manifest.releaseId = "nha-trang-downtown-v3";
+  releaseBound.manifest.recipe = {
+    id: "downtown-corridor-streaming",
+    version: "1.0.0",
+  };
+  assert.throws(() => createWorldMovementSession(releaseBound), {
+    code: "invalid_world_movement_input",
+  });
+
+  assert.throws(
+    () =>
+      createWorldMovementSession({
+        ...fixture({ collision }),
+        expectedCollisionSchemaVersion: 3,
+      }),
+    { code: "invalid_world_movement_input" },
+  );
 });

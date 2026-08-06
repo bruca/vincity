@@ -63,6 +63,12 @@ road/street names and place/occupancy observations. No source is silently
 preferred merely because it has more features.
 
 Canonical semantic, collision, and street-detail products remain in metres.
+The v3 runtime collision product preserves each admitted outer-footprint shape
+as `[x,z]` pairs quantized to a declared 0.01 m precision; this query encoding
+does not alter the lossless WGS84 normalized source layer or canonical feature
+identity. Its 128 m cells contain only broad-phase obstacle references. A
+separate clearance grid derives from the same pedestrian centerlines and
+sourced-or-versioned-inferred road widths used by navigation and rendering.
 Compact low-poly archetypes, Kenney CC0 cosmetic components, and an isometric
 overview are replaceable presentation. V3 deterministically fits those
 components inside every canonical building envelope at build time and publishes
@@ -259,10 +265,21 @@ The measured build emits 114 populated 512 m `street-lod0` GLBs and no
 monolithic `render-glb`. Those render artifacts total 81,817,908 bytes (about
 81.8 MB). Another 114 building-presentation sidecars total 10,669,352 bytes
 and cover all 30,307 canonical buildings with 30,806 unique Kenney placements.
-The manifest catalogues 235 artifacts totalling 108,065,727 bytes before the
+The schema-3 whole-pack collision artifact is 7,887,271 raw bytes. It indexes
+30,307 admitted outer footprints at 0.01 m precision and includes 12,928
+deduplicated pedestrian centerline-clearance segments. The complete admitted
+road graph contains 11,278 nodes and 12,928 pedestrian edges; the bounded
+router consumes the full graph but routes only inside the component reachable
+from its start and does not infer missing cross-component connections. This is
+not a pedestrian navmesh, surveyed sidewalk layer, or tiled collision product.
+
+The manifest catalogues 235 artifacts totalling 112,995,678 bytes before the
 manifest itself, so the complete corridor exceeds the current 64 MiB offline-
-pack cap and remains an online streamed set. These sizes are deterministic
-build evidence, not a licence or publication approval.
+pack cap and remains an online streamed set. Its deterministic serialized
+manifest SHA-256 is
+`b659fdb2ca0282f1d217af9333522ff82378537465a88a509af3d17cb34da3a7`.
+These sizes and hashes are deterministic build evidence, not a licence or
+publication approval.
 
 The registered OSM snapshots contain source ways tagged `natural=beach`; the
 builder clips and renders admitted polygons as canonical sand. It
