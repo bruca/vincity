@@ -184,7 +184,18 @@ test("OSM normalization retains geography and labels inference honestly", async 
         geometry: ring(0.0026),
         tags: { shop: "mall", name: "Khu mua sắm" },
       },
-      { type: "relation", id: 17, tags: { building: "yes" } },
+      {
+        type: "relation",
+        id: 17,
+        geometries: [ring(0.0027), ring(0.0029)],
+        tags: {
+          type: "multipolygon",
+          building: "yes",
+          shop: "mall",
+          name: "Chợ Đầm",
+          "name:en": "Đầm Market",
+        },
+      },
       { type: "node", id: 18, lon: null, lat: 12, tags: { amenity: "cafe" } },
       {
         type: "way",
@@ -196,19 +207,21 @@ test("OSM normalization retains geography and labels inference honestly", async 
   };
   const world = normalizeOsmSnapshot(snapshot, { sourceId: "fixture-osm" });
   assert.equal(world.sourceTimestamp, "2026-08-02T00:00:00Z");
-  assert.equal(world.counts.building, 4);
+  assert.equal(world.counts.building, 6);
   assert.equal(world.counts.road, 4);
   assert.equal(world.counts.water, 2);
   assert.equal(world.counts["green-space"], 3);
   assert.equal(world.counts.beach, 1);
   assert.equal(world.counts.tree, 1);
-  assert.equal(world.counts.place, 4);
+  assert.equal(world.counts.place, 5);
   assert.ok(Object.isFrozen(world));
   assert.deepEqual(
     world.features
       .filter(({ kind }) => kind === "building")
       .map(({ properties }) => [properties.heightM, properties.heightRule]),
     [
+      [9.6, "building-default-3-levels-v1"],
+      [9.6, "building-default-3-levels-v1"],
       [12, "osm-height"],
       [12.8, "building-levels-3-2m-v1"],
       [19.2, "hotel-default-6-levels-v1"],
@@ -249,6 +262,20 @@ test("OSM normalization retains geography and labels inference honestly", async 
   assert.deepEqual(cafe.geometry.coordinates, [109.1961, 12.2401]);
   const mall = world.features.find(({ id }) => id === "osm-way-16-place");
   assert.equal(mall.properties.category, "shop:mall");
+  const relationBuilding = world.features.find(
+    ({ id }) => id === "osm-relation-17-building-part-1",
+  );
+  assert.equal(relationBuilding.properties.name, "Chợ Đầm");
+  assert.equal(relationBuilding.properties.nameEn, "Đầm Market");
+  assert.equal(relationBuilding.source.featureId, "relation/17");
+  assert.equal(
+    world.features.some(({ id }) => id === "osm-relation-17-building-part-2"),
+    true,
+  );
+  assert.equal(
+    world.features.some(({ id }) => id === "osm-relation-17-place"),
+    true,
+  );
   assert.equal(OSM_NORMALIZER_LIMITS.maxSourceElements, 50_000);
 
   const clipped = normalizeOsmSnapshot(
@@ -626,7 +653,7 @@ test("world build jobs reject unsafe, oversized, and unregistered inputs", async
   assert.equal(defineWorldBuildJob(valid).mode, "preview");
   const cases = [
     [{ ...valid, surprise: true }, "invalid_world_build_job"],
-    [{ ...valid, schemaVersion: 3 }, "unsupported_world_build_schema"],
+    [{ ...valid, schemaVersion: 4 }, "unsupported_world_build_schema"],
     [{ ...valid, mode: "production" }, "invalid_world_build_mode"],
     [{ ...valid, bounds: [1, 2] }, "invalid_world_build_bounds"],
     [

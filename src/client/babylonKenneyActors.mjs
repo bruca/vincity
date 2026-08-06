@@ -103,6 +103,7 @@ function instantiate({
   instanceId,
   targetDimensions,
   parent,
+  vehiclePickProxy = null,
 }) {
   const instance = container.instantiateModelsToScene(
     (name) => `${instanceId}:${name}`,
@@ -127,7 +128,21 @@ function instantiate({
   });
   for (const root of instance.rootNodes) root.parent = wrapper;
   for (const mesh of wrapper.getChildMeshes()) {
-    mesh.isPickable = false;
+    mesh.isPickable = Boolean(vehiclePickProxy);
+    if (vehiclePickProxy) {
+      mesh.metadata = {
+        ...(mesh.metadata && typeof mesh.metadata === "object"
+          ? mesh.metadata
+          : {}),
+        vincityVehiclePickProxy: {
+          schemaVersion: 1,
+          vehicleId: vehiclePickProxy.vehicleId,
+          kind: vehiclePickProxy.kind,
+          presentationOnly: true,
+          source: "registered-asset-mesh",
+        },
+      };
+    }
     mesh.receiveShadows = false;
   }
   let activeAnimation = null;
@@ -173,17 +188,6 @@ function finitePose(pose) {
   );
 }
 
-function hideGeneratedCar(visual) {
-  for (const mesh of visual.root.getChildMeshes()) {
-    if (
-      !mesh.metadata?.vincityInteractionMarker &&
-      !mesh.metadata?.vincityVehiclePickProxy
-    ) {
-      mesh.visibility = 0;
-    }
-  }
-}
-
 /**
  * Loads the exact registered character and car models. Everything here
  * is cosmetic; movement, collision, saves, and vehicle authority stay inward.
@@ -192,7 +196,7 @@ export async function createBabylonKenneyActors({
   scene,
   baseUrl = globalThis.location?.href,
   presentationRoot = null,
-  drivableCarVisual = null,
+  drivableCarAnchor = null,
   trafficRoutes = [],
   fetchImpl = globalThis.fetch,
   cryptoImpl = globalThis.crypto,
@@ -207,6 +211,11 @@ export async function createBabylonKenneyActors({
     !scene ||
     typeof baseUrl !== "string" ||
     (presentationRoot !== null && typeof presentationRoot !== "object") ||
+    (drivableCarAnchor !== null &&
+      (typeof drivableCarAnchor !== "object" ||
+        !drivableCarAnchor.root ||
+        typeof drivableCarAnchor.vehicleId !== "string" ||
+        typeof drivableCarAnchor.kind !== "string")) ||
     !Array.isArray(trafficRoutes) ||
     trafficRoutes.length > 12 ||
     typeof cryptoImpl?.subtle?.digest !== "function" ||
@@ -318,6 +327,7 @@ export async function createBabylonKenneyActors({
       assetId,
       targetDimensions,
       parent = presentationRoot,
+      vehiclePickProxy = null,
     ) => {
       const descriptor = catalogue.assetsById[assetId];
       const actor = instantiate({
@@ -327,6 +337,7 @@ export async function createBabylonKenneyActors({
         instanceId,
         targetDimensions,
         parent,
+        vehiclePickProxy,
       });
       actors.set(instanceId, actor);
       return actor;
@@ -336,13 +347,16 @@ export async function createBabylonKenneyActors({
       MODEL_IDS.player,
       TARGET_DIMENSIONS.player,
     );
-    if (drivableCarVisual) {
-      hideGeneratedCar(drivableCarVisual);
+    if (drivableCarAnchor) {
       const car = create(
         "local-drivable-car-model",
         MODEL_IDS.drivableCar,
         TARGET_DIMENSIONS.car,
-        drivableCarVisual.root,
+        drivableCarAnchor.root,
+        {
+          vehicleId: drivableCarAnchor.vehicleId,
+          kind: drivableCarAnchor.kind,
+        },
       );
       car.wrapper.rotation.y = Math.PI;
     }
@@ -362,7 +376,7 @@ export async function createBabylonKenneyActors({
         playerCount: disposed ? 0 : 1,
         companionCount: 0,
         trafficCount: disposed ? 0 : trafficRoutes.length,
-        drivableCarReplaced: !disposed && Boolean(drivableCarVisual),
+        drivableCarAssetBacked: !disposed && Boolean(drivableCarAnchor),
       });
     },
     getRoot(instanceId) {

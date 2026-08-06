@@ -15,12 +15,12 @@ const currentJob = path.join(
   projectRoot,
   "data",
   "world",
-  "nha-trang-core-v2",
+  "nha-trang-downtown-v3",
   "jobs",
-  "downtown-northwest-preview.json",
+  "downtown-corridor-preview.json",
 );
-const currentPackId = "nha-trang-downtown-northwest-preview";
-const currentReleaseId = "nha-trang-core-v2";
+const currentPackId = "nha-trang-downtown-corridor-preview";
+const currentReleaseId = "nha-trang-downtown-v3";
 const developmentParent = path.dirname(developmentGeneratedPublicRoot);
 
 function assertExactStagedRoot(stagedRoot, current) {
@@ -50,7 +50,7 @@ function assertExactStagedRoot(stagedRoot, current) {
     current.manifest.developmentVisualPreview !== undefined
   ) {
     throw new Error(
-      "Development staging must contain only the current v2 pack.",
+      "Development staging must contain only the current v3 corridor pack.",
     );
   }
 }
@@ -90,7 +90,7 @@ function replaceDevelopmentPublicRoot(stagedRoot) {
   }
 }
 
-/** Stage the single current v2 world used by the local browser. */
+/** Stage the single current v3 corridor world used by the local browser. */
 async function run({ logger = console } = {}) {
   assertDirectoryPathHasNoSymlinks(
     developmentParent,

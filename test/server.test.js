@@ -60,6 +60,14 @@ test("health and world manifest endpoints expose bounded public metadata", async
   );
   assert.equal(manifest.status, 200);
   assert.equal((await manifest.json()).release.status, "planned");
+  const corridor = await fetch(
+    `${baseUrl}/api/v1/world-releases/nha-trang-downtown-v3/manifest`,
+  );
+  assert.equal(corridor.status, 200);
+  assert.deepEqual(
+    (await corridor.json()).release.bounds,
+    [109.179, 12.193, 109.22, 12.263],
+  );
   const missing = await fetch(
     `${baseUrl}/api/v1/world-releases/missing/manifest`,
   );

@@ -318,7 +318,7 @@ function validateBuildJobSource(job) {
   };
 
   const source = validateJobSourceRecord(job.source);
-  if (job.schemaVersion === 2) {
+  if (job.schemaVersion >= 2) {
     validateJobSourceRecord(job.buildingSource);
   }
   return source;

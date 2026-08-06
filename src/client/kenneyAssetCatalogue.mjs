@@ -108,8 +108,8 @@ export const PINNED_KENNEY_REGISTRIES = deepFreeze([
     registryPath: "asset-registry.json",
     registryId: "kenney-nature-kit-fa7974a0d342",
     mediaType: REGISTRY_MEDIA_TYPE,
-    bytes: 3_911,
-    sha256: "1026399403a9bd9a66812fce5ce1b57908e2fb9412c0fc3beedd51ea11043057",
+    bytes: 11_577,
+    sha256: "d97a85d096f618c3f71b7aca27a3c77349901e9f1ccdf32a4541303cac2cd5e1",
   },
   {
     namespace: "skybox",

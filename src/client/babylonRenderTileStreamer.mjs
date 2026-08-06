@@ -2,6 +2,11 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader.js"
 import "@babylonjs/loaders/glTF/index.js";
 
 const GLB_MEDIA_TYPE = "model/gltf-binary";
+const BUILDING_PRESENTATION_MEDIA_TYPE =
+  "application/vnd.vincity.building-presentation+json";
+const BUILDING_PRESENTATION_KIND = "canonical-building-presentation-input";
+const BUILDING_PRESENTATION_OWNERSHIP_RULE =
+  "geometry-vertex-mean-half-open-tile-v1";
 const SHA256_DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const MAX_PRODUCT_ID_LENGTH = 180;
 
@@ -74,6 +79,41 @@ function validatedArtifact(artifact) {
   return artifact;
 }
 
+function validatedBuildingPresentation(input) {
+  if (input === undefined) return null;
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    input.productKind !== BUILDING_PRESENTATION_KIND ||
+    typeof input.artifactId !== "string" ||
+    input.artifactId !== input.artifact?.id ||
+    input.artifact?.mediaType !== BUILDING_PRESENTATION_MEDIA_TYPE ||
+    !Number.isSafeInteger(input.canonicalFeatureCount) ||
+    input.canonicalFeatureCount < 0 ||
+    input.canonicalFeatureCount > 4_096 ||
+    !Number.isSafeInteger(input.placementCount) ||
+    input.placementCount < input.canonicalFeatureCount ||
+    input.placementCount > 4_096 ||
+    input.ownershipRule !== BUILDING_PRESENTATION_OWNERSHIP_RULE ||
+    !Number.isSafeInteger(input.artifact?.bytes) ||
+    input.artifact.bytes < 1 ||
+    !SHA256_DIGEST_PATTERN.test(input.artifact?.digest || "") ||
+    typeof input.artifact?.url !== "string" ||
+    input.artifact.url.length === 0
+  ) {
+    throw new Error("The selected building-presentation product is invalid.");
+  }
+  return {
+    productKind: input.productKind,
+    artifactId: input.artifactId,
+    artifact: input.artifact,
+    canonicalFeatureCount: input.canonicalFeatureCount,
+    placementCount: input.placementCount,
+    ownershipRule: input.ownershipRule,
+  };
+}
+
 /**
  * Downloads and verifies one immutable render-tile artifact before Babylon
  * parses any of its untrusted bytes.
@@ -140,6 +180,9 @@ function selectedProduct(input) {
     throw new Error("The selected render-tile product is invalid.");
   }
   validatedArtifact(artifact);
+  const buildingPresentation = validatedBuildingPresentation(
+    product.buildingPresentation,
+  );
   return {
     residencyKey,
     tileId,
@@ -149,6 +192,7 @@ function selectedProduct(input) {
     localOrigin: product.localOrigin,
     estimatedDecodedBytes: product.estimatedDecodedBytes,
     estimatedGpuBytes: product.estimatedGpuBytes,
+    ...(buildingPresentation ? { buildingPresentation } : {}),
   };
 }
 
@@ -157,6 +201,9 @@ function productSignature(product) {
     product.residencyKey,
     product.artifact.id,
     product.artifact.digest,
+    product.buildingPresentation?.artifact.id ?? "no-building-presentation",
+    product.buildingPresentation?.artifact.digest ??
+      "no-building-presentation-digest",
     product.localOrigin.eastingM,
     product.localOrigin.northingM,
   ].join("|");
@@ -169,7 +216,16 @@ function unparentContainer(container, presentationRoot) {
   }
 }
 
-function disposeContainer(container, presentationRoot = null) {
+function disposeContainer(
+  container,
+  presentationRoot = null,
+  releaseConfigured = null,
+) {
+  try {
+    releaseConfigured?.();
+  } catch (error) {
+    console.error("Vincity render-tile presentation cleanup failed.", error);
+  }
   unparentContainer(container, presentationRoot);
   try {
     container?.removeAllFromScene?.();
@@ -309,7 +365,11 @@ export function createBabylonRenderTileStreamer({
     const entry = resident.get(residencyKey);
     if (!entry) return false;
     resident.delete(residencyKey);
-    disposeContainer(entry.container, presentationRoot);
+    disposeContainer(
+      entry.container,
+      presentationRoot,
+      entry.releaseConfigured,
+    );
     return true;
   }
 
@@ -341,6 +401,7 @@ export function createBabylonRenderTileStreamer({
     activeLoads += 1;
     emit();
     let container = null;
+    let releaseConfigured = null;
     try {
       const bytes = await fetchArtifact(entry.product);
       if (disposed || !desired.has(entry.product.residencyKey)) {
@@ -355,7 +416,15 @@ export function createBabylonRenderTileStreamer({
         return;
       }
       positionContainer(container, entry.product.localOrigin, releaseOrigin);
-      await configureContainer(container, entry.product);
+      const configured = await configureContainer(container, entry.product);
+      if (typeof configured === "function") releaseConfigured = configured;
+      if (disposed || !desired.has(entry.product.residencyKey)) {
+        disposeContainer(container, null, releaseConfigured);
+        container = null;
+        releaseConfigured = null;
+        completeRequest(entry, { status: "stale" });
+        return;
+      }
       container.addAllToScene();
       parentContainer(container, presentationRoot);
       accessSequence += 1;
@@ -364,13 +433,17 @@ export function createBabylonRenderTileStreamer({
         product: entry.product,
         signature: entry.signature,
         lastAccess: accessSequence,
+        releaseConfigured,
       });
       container = null;
+      releaseConfigured = null;
       failures.delete(entry.product.residencyKey);
       trimResidency();
       completeRequest(entry, { status: "loaded" });
     } catch (caught) {
-      if (container) disposeContainer(container, presentationRoot);
+      if (container) {
+        disposeContainer(container, presentationRoot, releaseConfigured);
+      }
       const error = normalizedError(caught);
       errorCount += 1;
       failures.set(

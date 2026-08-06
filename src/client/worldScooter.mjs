@@ -12,6 +12,7 @@ import {
 import {
   createWorldSafeBounds,
   isLocalPoseWalkable,
+  isSupportedCollisionDocument,
   movementLocalPose,
 } from "./worldMovement.mjs";
 
@@ -78,7 +79,19 @@ export function isLocalPoseDrivable(
       .filter(({ access }) => access?.vehicle === true)
       .map(({ roadFeatureId }) => roadFeatureId),
   );
-  for (const road of navigation?.roadCenterlines || []) {
+  const nodeById = new Map(
+    (navigation?.roadGraph?.nodes || []).map((node) => [node.id, node]),
+  );
+  const roads = Array.isArray(navigation?.roadCenterlines)
+    ? navigation.roadCenterlines
+    : (navigation?.roadGraph?.edges || [])
+        .filter(({ access }) => access?.vehicle === true)
+        .map((edge) => ({
+          id: edge.roadFeatureId,
+          widthM: edge.widthM,
+          points: [nodeById.get(edge.from), nodeById.get(edge.to)],
+        }));
+  for (const road of roads) {
     if (
       !vehicleRoadIds.has(road.id) ||
       !Array.isArray(road.points) ||
@@ -176,7 +189,7 @@ export function createWorldScooterSession(input) {
     !Number.isFinite(spawn.headingRad) ||
     typeof riderId !== "string" ||
     !riderId ||
-    !Array.isArray(collision?.obstacles)
+    !isSupportedCollisionDocument(collision)
   ) {
     fail(
       "invalid_world_scooter_input",

@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 
 const ORIGIN = Object.freeze({
   crs: "EPSG:32649",
@@ -58,6 +59,78 @@ function tileIndex() {
       },
     ],
   };
+}
+
+function tileId(eastingIndex, northingIndex, tileSizeM) {
+  return `utm49n-s${tileSizeM}-ep${eastingIndex}-np${northingIndex}`;
+}
+
+function rectangularTileIndex({
+  eastingIndices,
+  northingIndices,
+  tileSizeM = 128,
+}) {
+  const tiles = [];
+  const tileByGrid = new Map();
+  for (const eastingIndex of eastingIndices) {
+    for (const northingIndex of northingIndices) {
+      const tile = {
+        id: tileId(eastingIndex, northingIndex, tileSizeM),
+        grid: { eastingIndex, northingIndex },
+        bounds: {
+          crs: "EPSG:32649",
+          minEastingM: eastingIndex * tileSizeM,
+          minNorthingM: northingIndex * tileSizeM,
+          maxEastingM: (eastingIndex + 1) * tileSizeM,
+          maxNorthingM: (northingIndex + 1) * tileSizeM,
+        },
+      };
+      tiles.push(tile);
+      tileByGrid.set(`${eastingIndex}:${northingIndex}`, tile);
+    }
+  }
+  const seams = [];
+  for (const tile of tiles) {
+    for (const neighbor of [
+      {
+        axis: "easting",
+        tile: tileByGrid.get(
+          `${tile.grid.eastingIndex + 1}:${tile.grid.northingIndex}`,
+        ),
+      },
+      {
+        axis: "northing",
+        tile: tileByGrid.get(
+          `${tile.grid.eastingIndex}:${tile.grid.northingIndex + 1}`,
+        ),
+      },
+    ]) {
+      if (!neighbor.tile) continue;
+      const boundary =
+        neighbor.axis === "easting"
+          ? {
+              crs: "EPSG:32649",
+              minEastingM: tile.bounds.maxEastingM,
+              maxEastingM: tile.bounds.maxEastingM,
+              minNorthingM: tile.bounds.minNorthingM,
+              maxNorthingM: tile.bounds.maxNorthingM,
+            }
+          : {
+              crs: "EPSG:32649",
+              minEastingM: tile.bounds.minEastingM,
+              maxEastingM: tile.bounds.maxEastingM,
+              minNorthingM: tile.bounds.maxNorthingM,
+              maxNorthingM: tile.bounds.maxNorthingM,
+            };
+      seams.push({
+        id: `seam-${tile.id}-${neighbor.tile.id}`,
+        tileIds: [tile.id, neighbor.tile.id],
+        axis: neighbor.axis,
+        boundary,
+      });
+    }
+  }
+  return { grid: { tileSizeM }, tiles, seams };
 }
 
 test("render triangles clip to core bounds, match seams, and use half-open ownership", async () => {
@@ -134,6 +207,76 @@ test("render triangles clip to core bounds, match seams, and use half-open owner
       assert.ok(northingM <= indexed.bounds.maxNorthingM + 1e-6);
     }
   }
+});
+
+test("spatial routing remains byte-for-byte equivalent for multi-tile triangles", async () => {
+  const { partitionMeshBucketsToWorldTiles } =
+    await import("../src/world/build/renderTiles.mjs");
+  const input = {
+    buckets: {
+      ground: bucket(
+        [
+          // One triangle crosses both grid axes and reaches every tile.
+          -150, 0, 150, 150, 0, 150, 0, 0, -150,
+          // A distant triangle must not be routed into this tile index.
+          400, 0, 400, 420, 0, 400, 410, 0, 420,
+        ],
+        [0, 1, 2, 3, 4, 5],
+      ),
+      structure: bucket(
+        [
+          // A vertical triangle lies on the easting seam, spans the
+          // northing seam, and belongs only to the east-side tiles.
+          0, 0, -70, 0, 8, 0, 0, 0, 70,
+          // A vertical triangle on the northing seam belongs only to the
+          // north/min-inclusive tile row.
+          -70, 0, 0, 0, 8, 0, 70, 0, 0,
+        ],
+        [0, 1, 2, 3, 4, 5],
+      ),
+    },
+    tileIndex: rectangularTileIndex({
+      eastingIndices: [2344, 2345],
+      northingIndices: [10546, 10547],
+    }),
+    origin: {
+      crs: "EPSG:32649",
+      eastingM: 300_160,
+      northingM: 1_350_016,
+    },
+  };
+
+  const first = partitionMeshBucketsToWorldTiles(input);
+  const second = partitionMeshBucketsToWorldTiles(structuredClone(input));
+  const digest = createHash("sha256")
+    .update(JSON.stringify(first))
+    .digest("hex");
+
+  assert.deepEqual(first, second);
+  assert.equal(first.validation.status, "pass");
+  assert.equal(first.validation.tileCount, 4);
+  assert.equal(first.validation.seamCount, 4);
+  assert.equal(first.validation.seamSignatureFailures, 0);
+  assert.equal(first.validation.nonGroundSeamSignatureFailures, 0);
+  assert.ok(
+    first.tiles.every(
+      ({ buckets: bucketsByName }) => bucketsByName.ground.indices.length > 0,
+    ),
+  );
+  assert.equal(
+    first.tiles.reduce(
+      (count, tile) => count + tile.buckets.structure.indices.length / 3,
+      0,
+    ),
+    4,
+  );
+  // Captured from the original exhaustive tile-by-triangle partitioner. The
+  // digest protects tile order, source-triangle order, interpolation, seam
+  // signatures, local frames, and statistics while the routing changes.
+  assert.equal(
+    digest,
+    "d8b9e9195be01f59c1df6c5c57ebed81a3833f40744baaac9e124403a987a372",
+  );
 });
 
 test("render tile partitioning rejects malformed mesh and coordinate contracts", async () => {

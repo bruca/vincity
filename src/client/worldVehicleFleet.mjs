@@ -15,6 +15,7 @@ import {
 import {
   createWorldSafeBounds,
   isLocalPoseWalkable,
+  isSupportedCollisionDocument,
   movementLocalPose,
 } from "./worldMovement.mjs";
 
@@ -26,20 +27,17 @@ export const WORLD_VEHICLE_ARCHETYPES = deepFreeze({
   scooter: {
     cameraEyeHeightM: 1.62,
     cameraForwardOffsetM: 0.15,
-    visualKind: "scooter",
-    visualVariant: "jade",
+    presentationKind: "scooter",
   },
   car: {
     cameraEyeHeightM: 1.28,
     cameraForwardOffsetM: 2,
-    visualKind: "compact-car",
-    visualVariant: "coral",
+    presentationKind: "compact-car",
   },
   bus: {
     cameraEyeHeightM: 2.35,
     cameraForwardOffsetM: 4.55,
-    visualKind: "city-bus",
-    visualVariant: "sky",
+    presentationKind: "city-bus",
   },
 });
 
@@ -99,7 +97,19 @@ function vehiclePoseIsOnSuitableRoad(pose, navigation, archetype) {
       .filter(({ access }) => access?.vehicle === true)
       .map(({ roadFeatureId }) => roadFeatureId),
   );
-  return (navigation?.roadCenterlines || []).some((road) => {
+  const nodeById = new Map(
+    (navigation?.roadGraph?.nodes || []).map((node) => [node.id, node]),
+  );
+  const roads = Array.isArray(navigation?.roadCenterlines)
+    ? navigation.roadCenterlines
+    : (navigation?.roadGraph?.edges || [])
+        .filter(({ access }) => access?.vehicle === true)
+        .map((edge) => ({
+          id: edge.roadFeatureId,
+          widthM: edge.widthM,
+          points: [nodeById.get(edge.from), nodeById.get(edge.to)],
+        }));
+  return roads.some((road) => {
     const widthM = Number.isFinite(road.widthM) ? road.widthM : 6;
     if (
       !vehicleRoadIds.has(road.id) ||
@@ -221,7 +231,7 @@ export function createWorldVehicleFleetSession(input) {
     !Number.isFinite(origin.northingM) ||
     typeof riderId !== "string" ||
     !riderId ||
-    !Array.isArray(collision?.obstacles)
+    !isSupportedCollisionDocument(collision)
   ) {
     fail(
       "invalid_world_vehicle_fleet_input",

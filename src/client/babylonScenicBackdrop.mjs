@@ -6,7 +6,6 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder.js";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js";
 
 const MIN_CONTEXT_SPAN_M = 120;
-const MAX_MOUNTAINS = 12;
 
 function pointsFromGeometry(geometry) {
   if (Array.isArray(geometry)) {
@@ -87,55 +86,11 @@ function seaDescriptor(side, bounds, sourceFeatureIds) {
   });
 }
 
-function mountainDescriptors(bounds, seaSide) {
-  const spanX = Math.max(MIN_CONTEXT_SPAN_M, bounds.maxX - bounds.minX);
-  const spanZ = Math.max(MIN_CONTEXT_SPAN_M, bounds.maxZ - bounds.minZ);
-  const sides = ["west", "east", "north", "south"].filter(
-    (side) => side !== seaSide,
-  );
-  const mountains = [];
-  for (const side of sides) {
-    for (
-      let slot = 0;
-      slot < 4 && mountains.length < MAX_MOUNTAINS;
-      slot += 1
-    ) {
-      const progress = (slot + 0.5) / 4;
-      const seed = mountains.length + 1;
-      const heightM = 42 + ((seed * 19) % 43);
-      const radiusM = 34 + ((seed * 13) % 29);
-      const outwardM = radiusM * 0.7 + 32;
-      const x =
-        side === "west"
-          ? bounds.minX - outwardM
-          : side === "east"
-            ? bounds.maxX + outwardM
-            : bounds.minX + spanX * progress;
-      const z =
-        side === "north"
-          ? bounds.minZ - outwardM
-          : side === "south"
-            ? bounds.maxZ + outwardM
-            : bounds.minZ + spanZ * progress;
-      mountains.push(
-        Object.freeze({
-          id: `presentation-mountain-${side}-${slot + 1}`,
-          position: Object.freeze({ x, z }),
-          heightM,
-          radiusM,
-          tessellation: 5 + (seed % 3),
-        }),
-      );
-    }
-  }
-  return Object.freeze(mountains);
-}
-
 /**
- * Create deterministic scenery outside the canonical release envelope. The
- * beach chooses only which edge receives a sea continuation. Mountains remain
- * explicitly non-geographic atmosphere until a registered elevation source is
- * available.
+ * Create deterministic sea context outside the canonical release envelope.
+ * The beach chooses only which edge receives a sea continuation. Registered
+ * Kenney cliff and rock instances now own the presentation-only mountain frame
+ * in the verified city-kit adapter.
  */
 export function createScenicBackdropLayout(features) {
   if (!Array.isArray(features)) {
@@ -165,7 +120,7 @@ export function createScenicBackdropLayout(features) {
           beaches.map(({ id }) => id),
         )
       : null,
-    mountains: mountainDescriptors(bounds, seaSide),
+    mountains: Object.freeze([]),
   });
 }
 
@@ -199,9 +154,7 @@ export function createBabylonScenicBackdrop({
   const layout = createLayout(semantic.features);
   const root = new TransformNode("vincity-scenic-backdrop", scene);
   root.parent = presentationRoot;
-  root.metadata = scenicMetadata("root", {
-    mountainRuleId: "presentation-only-low-poly-mountain-context-v1",
-  });
+  root.metadata = scenicMetadata("root");
 
   const seaMaterial = new StandardMaterial("vincity-sea-context", scene);
   seaMaterial.diffuseColor = new Color3(0.22, 0.57, 0.82);
@@ -226,52 +179,13 @@ export function createBabylonScenicBackdrop({
     });
   }
 
-  const mountainMaterials = [0, 1].map((index) => {
-    const material = new StandardMaterial(
-      `vincity-mountain-context-${index + 1}`,
-      scene,
-    );
-    material.diffuseColor =
-      index === 0 ? new Color3(0.27, 0.42, 0.34) : new Color3(0.36, 0.5, 0.39);
-    material.specularColor = Color3.Black();
-    material.roughness = 1;
-    return material;
-  });
-  const mountainMeshes = layout.mountains.map((mountain, index) => {
-    const mesh = MeshBuilder.CreateCylinder(
-      mountain.id,
-      {
-        height: mountain.heightM,
-        diameterBottom: mountain.radiusM * 2,
-        diameterTop: 0,
-        tessellation: mountain.tessellation,
-        subdivisions: 1,
-      },
-      scene,
-    );
-    mesh.position.set(
-      mountain.position.x,
-      mountain.heightM / 2 - 0.08,
-      mountain.position.z,
-    );
-    mesh.rotation.y = (index * Math.PI) / 7;
-    mesh.material = mountainMaterials[index % mountainMaterials.length];
-    mesh.parent = root;
-    mesh.isPickable = false;
-    mesh.checkCollisions = false;
-    mesh.receiveShadows = false;
-    mesh.metadata = scenicMetadata("mountain-context", {
-      ruleId: "presentation-only-low-poly-mountain-context-v1",
-    });
-    return mesh;
-  });
   let disposed = false;
 
   function snapshot() {
     return Object.freeze({
       state: disposed ? "disposed" : "ready",
       seaState: layout.sea ? "presentation-only" : "unavailable",
-      mountainCount: disposed ? 0 : mountainMeshes.length,
+      mountainCount: 0,
       geographicTruth: false,
     });
   }
@@ -283,7 +197,6 @@ export function createBabylonScenicBackdrop({
       disposed = true;
       root.dispose(false, true);
       seaMaterial.dispose();
-      mountainMaterials.forEach((material) => material.dispose());
       return snapshot();
     },
   });

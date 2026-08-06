@@ -21,7 +21,11 @@ The browser PWA and immutable release assets are static deployment artifacts, no
 
 Environment boundaries include separate credentials, databases/schemas, object-store prefixes, signing keys, origins, and realm IDs. World assets can be copied by verified content hash; mutable player data cannot be copied from production into lower environments without anonymization and approval.
 
-The current scaffold uses Node.js 24 and npm 11. `npm ci` installs the lockfile. `npm run world:build` stages only the canonical base preview closure, while `npm run world:build:development` stages the separate development closure containing the unapproved deterministic visual candidate. `npm run foundry:run` runs the checked-in offline deterministic Foundry plan job. `npm run dev` and `npm run test:e2e` opt into the development closure and serve an optimized Vite build, avoiding the hundreds of Babylon module requests that make the direct development server unsuitable as the normal play path. `npm run dev:hot` retains the direct Vite module server for renderer work that specifically needs hot-module replacement; Vite pre-bundles the exact Babylon deep entrypoints for that slower cold-start path. `npm run build`, `npm run build:client`, the CI quality gate, the container, and Pages use the base-only closure. `npm run check` executes the CI-quality gate, and `npm run build` creates `dist/`. `npm run world:stage:reviewed-visual -- <attestation.json>` is deliberately unusable without an external signed exact-hash attestation below `data/world/` from a curator in the checked trust registry; it has no default curator or approval fixture, and the initial registry is empty. `compose.yaml` includes the prototype `core-api` and an opt-in, network-disabled `world-builder` profile; containers are optional and Docker Desktop is not required. `zone-server` remains planned. The player preview loads a three-tile verified center batch and keeps its explicit loading presentation visible until Babylon renders the first complete city frame. It then streams the remaining content-addressed `street-lod0` game tiles in the background rather than using a live map style. Its explicit offline-pack action fetches the playable runtime closure in bounded sixteen-file batches, omits the tooling-only whole-world GLB duplicate when streamed tiles exist, verifies every installed byte size and digest before committing metadata, removes partial caches on failure, and has a browser test that reloads the world with the network disabled.
+The current scaffold uses Node.js 24 and npm 11. `npm ci` installs the lockfile. `npm run world:build` stages only the normal v3 corridor base closure, while `npm run world:build:development` stages the same candidate-free v3 world below a separate development public root. `npm run foundry:run` runs the checked-in offline deterministic Foundry plan job. `npm run dev` and `npm run test:e2e` use the development v3 closure and serve an optimized Vite build, avoiding the hundreds of Babylon module requests that make the direct development server unsuitable as the normal play path. `npm run dev:hot` retains the direct Vite module server for renderer work that specifically needs hot-module replacement; Vite pre-bundles the exact Babylon deep entrypoints for that slower cold-start path. `npm run build`, `npm run build:client`, the CI quality gate, the container, and Pages use the base v3 closure. `npm run check` executes the CI-quality gate, and `npm run build` creates `dist/`.
+
+The v2 curator-review contract remains separate. `npm run world:stage:curator-preview` accepts only its exact `nha-trang-core-v2` / `nha-trang-downtown-northwest-preview` inputs, and `npm run world:stage:reviewed-visual -- <attestation.json>` remains unusable without an external signed exact-hash attestation below `data/world/` from a curator in the checked trust registry. Neither command changes the normal v3 selection. `compose.yaml` includes the prototype `core-api` and an opt-in, network-disabled `world-builder` profile; containers are optional and Docker Desktop is not required. `zone-server` remains planned.
+
+The v3 player preview verifies exactly one render tile at startup: the nearest complete center tile and its building-presentation sidecar. It keeps the explicit loading presentation visible until Babylon renders that first complete tile-backed city frame. Among building model templates, only previously unseen templates referenced by that sidecar gate the frame; templates first referenced by later resident sidecars are verified, parsed, and retained lazily in the presentation adapter's template cache. The client streams the remaining content-addressed `street-lod0` tiles through the three-request background pool rather than using a live map style. There is no tooling-only whole-world GLB to omit. The generic explicit offline installer still enforces a 64 MiB limit before download; v3's render tiles alone are 81,817,908 bytes, so a complete v3 offline installation currently fails closed while online streaming and ordinary browser caching remain available.
 
 `npm run dev` requires its configured web port (3000 by default) and exits if
 that port or the configured API port (3001 by default) is already occupied. It
@@ -48,20 +52,67 @@ version; unsafe paths, missing bytes, digest mismatches, or admission-budget
 overruns fail the build.
 
 The no-argument world build, development browser, production browser,
-container, and Pages artifact all package only `nha-trang-core-v2`. Browser URL
-parameters do not select world paths or reactivate v1. The v2 job remains an
-unpublished combined downtown-and-northwest preview:
+container, and Pages artifact all package only `nha-trang-downtown-v3` with
+pack ID `nha-trang-downtown-corridor-preview`. Browser URL parameters do not
+select world paths, reactivate v1, or select the v2 curator world. The explicit
+and no-argument commands are equivalent:
 
 ```bash
-npm run world:build -- data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json
+npm run world:build
+npm run world:build -- data/world/nha-trang-downtown-v3/jobs/downtown-corridor-preview.json
+npm run world:build:development
 ```
 
-The job is bounded to WGS84
-`[109.1927, 12.239, 109.199, 12.2441]` and verifies the registered source bytes
-and digest before staging generated artifacts below its distinct pack identity.
-It is a local unpublished preview; operators must not add it to a release
-catalogue, point a realm at it, or infer browser compatibility merely because
-the batch build succeeds.
+The schema-3 job is bounded to WGS84 `[109.179, 12.193, 109.22, 12.263]`, uses
+512 m render cells, and verifies both registered source artifacts before
+staging generated content below its distinct pack identity. A deterministic
+build currently produces 114 `street-lod0` GLBs, 114 building-presentation
+sidecars, 235 total artifacts, and no monolithic `render-glb`. It remains a
+local planned/unpublished preview;
+operators must not add it to a published release catalogue, point a Shared
+Realm at it, or infer publication merely because the batch build succeeds.
+
+World builds are offline and do not download providers. Reproducing the
+registered acquisition is a separate operator action using ignored
+`data/downloads/` storage. The exact v3 Geofabrik extraction command is:
+
+```bash
+node scripts/acquire-geofabrik-osm.js \
+  --input data/downloads/vietnam-260804.osm.pbf \
+  --output data/world/nha-trang-downtown-v3/nha-trang-downtown-2026-08-04.geofabrik.overpass.json \
+  --metadata data/world/nha-trang-downtown-v3/nha-trang-downtown-2026-08-04.geofabrik.acquisition.json \
+  --bounds 109.179,12.193,109.22,12.263 \
+  --source-url https://download.geofabrik.de/asia/vietnam-260804.osm.pbf \
+  --source-sha256 377d47d830d1719893957144530fbb6ca44c51ffa90d26a88a9e691cca2db34f \
+  --acquired-at 2026-08-05T23:30:00Z
+```
+
+The `vincity-geofabrik-pbf-extractor@1.1.0` recipe requires
+`osm-pbf-parser-node@1.1.4` and verifies the complete PBF digest first. Its
+registered 6,749,086-byte JSON output has SHA-256
+`9bad00ef393d57570aad173dfb5c6d519e1669b7671c21e6dbb166d12e515ed5`.
+It contains 1,876 tagged nodes, 8,377 tagged ways, and 10 complete outer-only
+multipolygon relations, including Chợ Đầm. Fifteen candidate relations that
+need inner-ring support or have incomplete outer geometry remain excluded.
+Reproducing the Overture input requires the separately reviewed
+`overturemaps@1.0.1` acquisition CLI followed by the checked normalizer:
+
+```bash
+overturemaps download \
+  --bbox=109.179,12.193,109.220,12.263 \
+  -f geojson \
+  --type=building \
+  --output=data/downloads/nha-trang-downtown-buildings-2026-07-22.geojson
+
+node scripts/normalize-overture-buildings.js \
+  data/downloads/nha-trang-downtown-buildings-2026-07-22.geojson \
+  data/world/nha-trang-downtown-v3/nha-trang-downtown-buildings-2026-07-22.overture.geojson.gz
+```
+
+The resulting sizes and SHA-256 values must exactly match the acquisition
+records and `DATA_SOURCES.json`; otherwise stop and create a new reviewed
+snapshot instead of rewriting v3. Run `npm run validate:data` before any world
+build.
 
 ## 3. Portable deployment shape
 
@@ -137,7 +188,7 @@ Before enabling a provider/model, archive the reviewed terms and immutable versi
 
 The local operational slice accepts one validated JSON job below `data/foundry/jobs` and defaults to `deterministic-generic-street-prop.json`. Run it with `npm run foundry:run`, or append a reviewed job path after `--`. The command has no network client and enables only the built-in deterministic provider. It writes artifact bytes and a provenance record atomically by content hash below the ignored private directory `data/generated/private/foundry-quarantine`; the record retains the exact provider-manifest digest and full reviewed manifest, including its execution limit. It never overwrites an existing object, returns a filesystem path, approves a candidate, or writes a release. A conflicting existing object fails closed. The container form is `docker compose --profile world-build run --rm world-builder node scripts/run-foundry-job.js`; that profile retains `network_mode: none`, and the image installs no model runtime or checkpoint.
 
-The explicit `world:build:development` command builds only the current v2 job below `data/generated/development/public/`, separate from the production-ready staging root below `data/generated/public/`. Each build replaces the exact development public root after rejecting symbolic-link components, so a stale v1 pack or private candidate cannot survive beside v2. Historical v1 visual-candidate tooling remains available only when an operator supplies its exact v1 job to the low-level build command; it is not part of normal development or browser startup.
+The explicit `world:build:development` command builds only the current v3 job below `data/generated/development/public/`, separate from the production-ready staging root below `data/generated/public/`. Each build replaces the exact development public root after rejecting symbolic-link components, so a stale v1/v2 pack or private candidate cannot survive beside v3. Historical v1 visual-candidate tooling remains available only when an operator supplies its exact v1 job to the low-level build command; it is not part of normal development or browser startup. The separately pinned v2 curator command writes only its review root and cannot alter either normal v3 root.
 
 The separate reviewed-visual staging command follows the [signed visual review contract](visual-review.md). Its checked curator registry is empty and fail-closed until a deliberately reviewed Ed25519 public key is admitted. A signed attestation binds the exact candidate, validation, pending provenance, input-rights, and output-licence hashes. Verification completes before any staging write. After validation it rebuilds semantic and tile products with the new release ID before writing content-addressed objects and an immutable manifest below `data/generated/staging/worlds/<newReleaseId>/<packId>/`. Existing objects are re-read and must contain the exact expected bytes. It does not merely relabel the base manifest, overwrite the browser's public `manifest.json`, copy the public shell, update a hosted release catalogue, or update a live realm. Publication and save/realm migration remain a separate future action. Attestations contain no private key, secret, or source media.
 
@@ -167,7 +218,7 @@ Service images are pinned by digest and carry source revision, build time, depen
 
 World expansion is asynchronous and release-based. A player or curator may record demand for an adjacent area, but a client never downloads source data or invokes a generator while crossing the current boundary. An expansion follows this sequence:
 
-1. define a bounded adjacent pack (at most 2 km²) and stable pack ID;
+1. define a bounded adjacent pack and stable pack ID; schema-1/2 pilot jobs remain capped at 2 km², while a schema-3 city job may cover at most 40 km² and must use its declared 512 m cells;
 2. acquire an allowed source snapshot separately, respecting provider capacity and recording the exact query, time, terms, bytes, and digest;
 3. review the registry entry, then submit a versioned build-job JSON file to the batch worker;
 4. stage content-addressed render tiles, semantic, collision, navigation, tile-index, and report artifacts;
@@ -176,30 +227,48 @@ World expansion is asynchronous and release-based. A player or curator may recor
 
 Retries use the same job ID, source digest, recipe version, and seed. Completed objects are idempotent by content hash. The local filesystem adapter maps to a mounted build directory; hosted deployments copy verified objects to S3, Cloud Storage, or Blob Storage before promotion.
 
-The first checked-in expansion exercise uses release ID `nha-trang-core-v2`,
-pack ID `nha-trang-downtown-northwest-preview`, and the reviewed job
-`data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json`. Its combined
-downtown-and-northwest snapshot was observed at `2026-08-03T01:33:21Z`, acquired
-at `2026-08-03T01:34:51Z`, and is bound to SHA-256
-`bf95ab601e60ba8c69da26ad2059ff82e5165205723508bea6904ea2e046bf99`.
-It remains an unpublished preview and is the single current browser default.
-Solo state schema version 3 binds saves to v2; retired v1 state crosses the
-explicit reset-on-foot migration boundary described in the architecture.
+The current checked-in city exercise uses release ID
+`nha-trang-downtown-v3`, pack ID
+`nha-trang-downtown-corridor-preview`, and the reviewed job
+`data/world/nha-trang-downtown-v3/jobs/downtown-corridor-preview.json`. Its
+approximately 34.8 km² WGS84 rectangle
+`[109.179, 12.193, 109.22, 12.263]` is the sole normal browser and no-argument
+build selection. It remains planned and unpublished. Solo state schema version
+4 binds new saves to v3; compatible retired v1/v2 saves cross the explicit
+reset-on-foot migration boundary described in the architecture. Only camera
+mode survives that migration.
 
-The v2 density input now also pins Overture Buildings release `2026-07-22.0`
-for the exact same bbox. Its 202,863 bytes have SHA-256
-`2442d76ee489e623c0436e4c06acf29b3e495e6d49d412f19903f8357f755a28`.
-The deterministic build admits 392 clipped footprints, replaces all 65
-OSM-lineage matches, adds 327 footprints, preserves per-feature source records,
-and reports zero unmatched-base conflicts.
+The v3 source closure pins the Geofabrik Vietnam snapshot at
+`2026-08-04T20:20:51Z` and Overture Buildings release `2026-07-22.0`. The
+deterministic build normalizes 30,307 buildings, 2,781 roads, 1,901 places, 184
+trees, 135 green spaces, 17 waters, and two beaches. It emits 114 independent
+512 m `street-lod0` GLBs and no monolithic render GLB. The Overture conflation
+replaces 1,915 of 1,934 base OSM buildings, preserves 19 unmatched base
+footprints, and adds 28,373 source-backed footprints. The importer admits 10
+complete outer-only multipolygons and excludes 15 complex or incomplete
+relations. In addition, 30,302 building heights are inferred because only five
+source heights are present; both limitations remain explicit in the quality
+report.
 
-The next operator work for these bounds is repeatable expansion, not imagery:
+The 114 render tiles total 81,817,908 bytes. The 114 deterministic building-
+presentation sidecars total 10,669,352 bytes. The complete 235-artifact online
+closure totals 108,065,727 descriptor bytes, so it is streamable online but is
+not an installable offline pack under the current 64 MiB preflight cap. Do not
+describe ordinary browser caching as an installed offline release.
+
+The next operator work for these bounds is publication evidence, not imagery:
 
 1. review the Overture/OSM visual and traversal evidence;
 2. report remaining missing height/levels/roof/name attributes and stable-ID mappings;
-3. prepare the equivalent deterministic extraction from a date-pinned
-   Geofabrik Vietnam `.osm.pbf`; and
+3. add deterministic inner-ring and incomplete-outer handling for the 15
+   excluded relations, or fix material gaps through a new reproducible source
+   snapshot or reviewed correction layer; and
 4. admit no adjacent pack until review creates a new immutable job/release.
+
+The earlier `nha-trang-core-v2` /
+`nha-trang-downtown-northwest-preview` job remains pinned solely for the exact
+curator-review workflow. It is not a normal browser option and must not be
+silently rebuilt, relabelled, or retargeted as v3.
 
 The historical street-imagery and curator-inspection commands remain private
 developer evidence only and are outside the supported roadmap. They must never

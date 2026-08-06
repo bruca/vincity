@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "worldReleaseId": "nha-trang-downtown-v3",
+  "status": "planned",
+  "bounds": {
+    "crs": "EPSG:4326",
+    "type": "bbox",
+    "values": [109.179, 12.193, 109.22, 12.263]
+  },
+  "sources": [
+    {
+      "sourceId": "openstreetmap-vietnam",
+      "title": "OpenStreetMap Nha Trang corridor extracted from the dated Geofabrik Vietnam PBF",
+      "role": "roads, Vietnamese street names, places, vegetation, water, beaches, land use, and mapped buildings",
+      "custodian": "OpenStreetMap contributors",
+      "homepage": "https://download.geofabrik.de/asia/vietnam.html",
+      "acquiredAt": "2026-08-05T23:30:00Z",
+      "observedAt": "2026-08-04T20:20:51Z",
+      "license": {
+        "id": "ODbL-1.0",
+        "url": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "attribution": "© OpenStreetMap contributors"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": {
+        "path": "data/world/nha-trang-downtown-v3/nha-trang-downtown-2026-08-04.geofabrik.overpass.json",
+        "mediaType": "application/json",
+        "sha256": "9bad00ef393d57570aad173dfb5c6d519e1669b7671c21e6dbb166d12e515ed5",
+        "bytes": 6749086,
+        "bounds": {
+          "crs": "EPSG:4326",
+          "type": "bbox",
+          "values": [109.179, 12.193, 109.22, 12.263]
+        },
+        "query": "data/world/nha-trang-downtown-v3/nha-trang-downtown-2026-08-04.geofabrik.acquisition.json"
+      },
+      "review": {
+        "status": "approved",
+        "reviewedAt": "2026-08-05T23:30:00Z",
+        "notes": "Approved for the unpublished corridor preview. The reproducible extractor retains exact PBF provenance and admits ten complete outer-only multipolygon relations, including Chợ Đầm. Fifteen relations with inner rings or incomplete outer geometry remain explicitly unsupported. ODbL attribution and derived-database obligations apply."
+      }
+    },
+    {
+      "sourceId": "overture-buildings",
+      "title": "Overture Buildings Nha Trang corridor normalized extract",
+      "role": "OSM-first conflated footprints plus compatible open ML building coverage infill",
+      "custodian": "Overture Maps Foundation and source contributors",
+      "homepage": "https://docs.overturemaps.org/guides/buildings/",
+      "datasetRelease": "2026-07-22.0",
+      "acquiredAt": "2026-08-05T23:14:29Z",
+      "observedAt": "2026-07-22T00:00:00Z",
+      "license": {
+        "id": "ODbL-1.0",
+        "url": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "attribution": "© OpenStreetMap contributors, Overture Maps Foundation"
+      },
+      "permissions": {
+        "commercialUse": true,
+        "modify": true,
+        "redistribute": true,
+        "offlineCache": true
+      },
+      "artifact": {
+        "path": "data/world/nha-trang-downtown-v3/nha-trang-downtown-buildings-2026-07-22.overture.geojson.gz",
+        "mediaType": "application/gzip",
+        "sha256": "0aeb3439d0e2cc75ff1803c1e4b49133144c67dd343219f874130293fd1d891d",
+        "bytes": 2158801,
+        "bounds": {
+          "crs": "EPSG:4326",
+          "type": "bbox",
+          "values": [109.179, 12.193, 109.22, 12.263]
+        },
+        "query": "data/world/nha-trang-downtown-v3/nha-trang-downtown-buildings-2026-07-22.acquisition.json"
+      },
+      "review": {
+        "status": "approved",
+        "reviewedAt": "2026-08-05T23:28:12Z",
+        "notes": "Approved for unpublished footprint-density rendering. The checked artifact is a deterministic, compact, lossless-geometry transformation of the pinned bbox download; its acquisition record retains the upstream digest and dataset counts. Inferred height defaults remain labelled and do not claim façade accuracy."
+      }
+    }
+  ],
+  "artifacts": []
+}

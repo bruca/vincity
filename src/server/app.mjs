@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { createSoloState, validateSoloState } from "../game/soloRealm.mjs";
 import { NHA_TRANG_CORE_RELEASE } from "../world/releases/nhaTrangCore.mjs";
+import { NHA_TRANG_DOWNTOWN_RELEASE } from "../world/releases/nhaTrangDowntown.mjs";
 import { createMemoryStateStore } from "./stateStore.mjs";
 
 const SESSION_COOKIE = "vincity_session";
@@ -79,7 +80,11 @@ export function createApp({
   });
 
   app.get("/api/v1/world-releases/:releaseId/manifest", (request, response) => {
-    if (request.params.releaseId !== NHA_TRANG_CORE_RELEASE.id) {
+    const release = new Map([
+      [NHA_TRANG_CORE_RELEASE.id, NHA_TRANG_CORE_RELEASE],
+      [NHA_TRANG_DOWNTOWN_RELEASE.id, NHA_TRANG_DOWNTOWN_RELEASE],
+    ]).get(request.params.releaseId);
+    if (!release) {
       sendError(
         response,
         404,
@@ -88,7 +93,7 @@ export function createApp({
       );
       return;
     }
-    response.json({ release: NHA_TRANG_CORE_RELEASE });
+    response.json({ release });
   });
 
   app.get("/api/v1/player-state", (request, response) => {

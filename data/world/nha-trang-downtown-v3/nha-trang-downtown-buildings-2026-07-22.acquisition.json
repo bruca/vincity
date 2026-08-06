@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "dataset": "Overture Buildings",
+  "datasetRelease": "2026-07-22.0",
+  "featureType": "building",
+  "bounds": {
+    "crs": "EPSG:4326",
+    "values": [109.179, 12.193, 109.22, 12.263]
+  },
+  "tool": {
+    "name": "overturemaps",
+    "version": "1.0.1",
+    "license": "MIT",
+    "homepage": "https://github.com/OvertureMaps/overturemaps-py"
+  },
+  "command": "overturemaps download --bbox=109.179,12.193,109.220,12.263 -f geojson --type=building --output=download.geojson",
+  "sourceResult": {
+    "features": 30304,
+    "bytes": 15258975,
+    "sha256": "9f41873f39bb2b706cc6332d40d93cd3c002e5219d1bd1fe28c6cb6f64343a89"
+  },
+  "normalization": {
+    "recipe": "vincity-overture-buildings-normalizer@1.0.0",
+    "command": "node scripts/normalize-overture-buildings.js download.geojson data/world/nha-trang-downtown-v3/nha-trang-downtown-buildings-2026-07-22.overture.geojson.gz",
+    "geometryMutation": false,
+    "result": {
+      "features": 30304,
+      "bytes": 2158801,
+      "sha256": "0aeb3439d0e2cc75ff1803c1e4b49133144c67dd343219f874130293fd1d891d"
+    }
+  },
+  "licenceReview": {
+    "themeLicense": "ODbL-1.0",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation",
+    "upstreamDatasetsObserved": {
+      "Google Open Buildings": 7780,
+      "Microsoft ML Buildings": 20598,
+      "OpenStreetMap": 1926
+    },
+    "notes": "Counts are source-record occurrences. Overture may merge compatible source geometry or attributes; retained per-feature records preserve that lineage."
+  }
+}

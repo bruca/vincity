@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const projectRoot = path.resolve(__dirname, "..");
-const packId = "nha-trang-downtown-northwest-preview";
+const packId = "nha-trang-downtown-corridor-preview";
 
 function relativeFiles(root) {
   return fs
@@ -119,7 +119,11 @@ test("client packaging refuses a symlinked destination parent without touching i
 
 test(
   "base and development world roots contain only their intended manifest closure",
-  { timeout: 30_000 },
+  // This intentionally rebuilds and validates all 114 corridor GLBs twice.
+  // Coverage instrumentation is substantially slower than the ordinary suite,
+  // so the timeout reflects the city-scale workload rather than reducing any
+  // manifest, byte-integrity, or packaging assertions.
+  { timeout: 420_000 },
   async () => {
     const {
       baseGeneratedPublicRoot,
@@ -222,10 +226,10 @@ test(
       path.join(
         developmentGeneratedPublicRoot,
         "worlds",
-        "nha-trang-downtown-northwest-preview",
+        "nha-trang-downtown-corridor-preview",
       ),
     );
-    assert.equal(current.manifest.releaseId, "nha-trang-core-v2");
+    assert.equal(current.manifest.releaseId, "nha-trang-downtown-v3");
     assert.equal(current.manifest.developmentVisualPreview, undefined);
     assert.equal(fs.existsSync(stalePackRoot), false);
     assert.equal(
@@ -241,7 +245,7 @@ test(
         })
         .map((entry) => entry.name)
         .sort(),
-      ["nha-trang-downtown-northwest-preview"],
+      ["nha-trang-downtown-corridor-preview"],
     );
   },
 );

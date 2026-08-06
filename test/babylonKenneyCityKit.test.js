@@ -8,6 +8,7 @@ const projectRoot = path.resolve(__dirname, "..");
 let createBabylonKenneyCityKit;
 let createVerifiedKenneyDependencyUrlResolver;
 let configureKenneySkyLayerBackground;
+let fetchVerifiedKenneyBuildingPresentation;
 let fetchVerifiedKenneyCityKitAsset;
 let setKenneySkyLayerCameraMode;
 let assets;
@@ -17,6 +18,7 @@ test.before(async () => {
     createBabylonKenneyCityKit,
     createVerifiedKenneyDependencyUrlResolver,
     configureKenneySkyLayerBackground,
+    fetchVerifiedKenneyBuildingPresentation,
     fetchVerifiedKenneyCityKitAsset,
     KENNEY_CITY_KIT_ASSETS: assets,
     KENNEY_SKY_VERTICAL_OFFSET,
@@ -268,6 +270,96 @@ test("Kenney source bytes are fetched only from their exact same-origin registra
   );
 });
 
+test("verified building sidecars require the pinned building registries and admitted prefab IDs", async () => {
+  const { PINNED_KENNEY_REGISTRIES } =
+    await import("../src/client/kenneyAssetCatalogue.mjs");
+  const origin = {
+    crs: "EPSG:32649",
+    eastingM: 303_800,
+    northingM: 1_353_800,
+  };
+  const registryIds = PINNED_KENNEY_REGISTRIES.filter(({ namespace }) =>
+    ["starter", "commercial", "industrial", "suburban", "modular"].includes(
+      namespace,
+    ),
+  )
+    .map(({ registryId }) => registryId)
+    .sort();
+  const placement = {
+    instanceId: "building-one::building-small-a::0",
+    assetId: "building-small-a",
+    featureId: "building-one",
+    kind: "building",
+    position: { x: 10, y: 0, z: 12 },
+    yawRad: 0.5,
+    uniformScale: 8,
+  };
+  const document = (overrides = {}) => ({
+    schemaVersion: 1,
+    productKind: "canonical-building-presentation-input",
+    releaseId: "nha-trang-downtown-v3",
+    tileId: "tile-one",
+    coordinateSystem: {
+      crs: "EPSG:32649-local",
+      localAxes: "X=east, Y=up, -Z=north",
+      origin,
+    },
+    ownershipRule: "geometry-vertex-mean-half-open-tile-v1",
+    tileReferenceRule: "canonical-core-intersection-v1",
+    canonicalFeatureCount: 1,
+    placementCount: 1,
+    assetSelectionRule: "kenney-complete-prefab-in-footprint-v2",
+    minimumUniformScaleM: 0.02,
+    lowConfidenceScaleRule: "source-sliver-uniform-prefab-reduction-v1",
+    lowConfidenceScaleFeatureIds: [],
+    assetCatalogueRegistryIds: registryIds,
+    placements: [placement],
+    limitations: [],
+    ...overrides,
+  });
+  const request = (inputDocument) => {
+    const bytes = Buffer.from(`${JSON.stringify(inputDocument)}\n`);
+    const artifact = {
+      id: "building-presentation-tile-one",
+      mediaType: "application/vnd.vincity.building-presentation+json",
+      bytes: bytes.length,
+      digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+      url: "objects/building-presentation-tile-one.buildings.json",
+    };
+    return fetchVerifiedKenneyBuildingPresentation({
+      presentation: {
+        productKind: "canonical-building-presentation-input",
+        artifactId: artifact.id,
+        artifact,
+        canonicalFeatureCount: inputDocument.canonicalFeatureCount,
+        placementCount: inputDocument.placementCount,
+        ownershipRule: "geometry-vertex-mean-half-open-tile-v1",
+      },
+      manifestUrl: "https://vincity.test/world/manifest.json",
+      baseUrl: "https://vincity.test/game/",
+      releaseId: "nha-trang-downtown-v3",
+      tileId: "tile-one",
+      origin,
+      cryptoImpl: webcrypto,
+      fetchImpl: async () => new Response(bytes),
+    });
+  };
+
+  assert.deepEqual(await request(document()), document());
+  await assert.rejects(
+    request(document({ assetCatalogueRegistryIds: ["untrusted-registry"] })),
+    /incompatible/,
+  );
+  await assert.rejects(
+    request(
+      document({
+        placements: [{ ...placement, assetId: "nature:tree-palm-tall" }],
+      }),
+    ),
+    /placement is invalid/,
+  );
+});
+
 test("exact templates replace legacy building cosmetics in overview and street modes", async () => {
   const loaded = [];
   const roots = [];
@@ -482,6 +574,99 @@ test("exact templates replace legacy building cosmetics in overview and street m
     /presentation is disposed/,
   );
   assert.equal(adapter.dispose().state, "disposed");
+});
+
+test("a release can retain canonical streamed shells beneath bounded Kenney instances", async () => {
+  const roots = [];
+  const catalogue = starterCatalogueFor(["building-small-a"]);
+  const adapter = await createBabylonKenneyCityKit({
+    scene: {},
+    semantic: {
+      features: [],
+      presentation: { canonicalBuildingShells: "retain" },
+    },
+    baseUrl: "https://vincity.test/game/",
+    cryptoImpl: webcrypto,
+    loadCatalogue: async () => catalogue,
+    createLayout: () => [
+      {
+        instanceId: "bounded-building-art",
+        assetId: "building-small-a",
+        featureId: "source-building",
+        kind: "building",
+        position: { x: 0, y: 0.08, z: 0 },
+        yawRad: 0,
+        uniformScale: 8,
+      },
+    ],
+    createObjectUrl: () => "blob:retained-shell-colormap",
+    revokeObjectUrl() {},
+    fetchAsset: async (descriptor) =>
+      bytesForStarterRuntimeDescriptor(descriptor),
+    loadContainer: async (_bytes, _scene, descriptor) =>
+      fakeTemplate(descriptor.id, roots),
+  });
+  const canonicalShell = {
+    material: { name: "dioramaFacadeOrange" },
+    visibility: 1,
+    receiveShadows: true,
+    isDisposed: () => false,
+  };
+
+  adapter.prepareRenderTile({ meshes: [canonicalShell] });
+  assert.equal(canonicalShell.visibility, 1);
+  assert.equal(canonicalShell.receiveShadows, false);
+  adapter.setMode("street");
+  assert.equal(canonicalShell.visibility, 1);
+  adapter.dispose();
+});
+
+test("registered mountain instances never claim a source feature", async () => {
+  const roots = [];
+  const modelBytes = Buffer.from("verified-presentation-only-mountain");
+  const descriptor = runtimeDescriptor({
+    id: "nature:rock-tall-a",
+    bytes: modelBytes,
+    kind: "terrain-scenery-template",
+    path: "models/rock_tallA.glb",
+  });
+  const adapter = await createBabylonKenneyCityKit({
+    scene: {},
+    semantic: { features: [] },
+    baseUrl: "https://vincity.test/game/",
+    cryptoImpl: webcrypto,
+    loadCatalogue: async () => runtimeCatalogue([descriptor]),
+    createLayout: () => [
+      {
+        instanceId: "presentation-only-mountain:west:1:nature:rock-tall-a",
+        assetId: descriptor.id,
+        featureId: "presentation-only-mountain-context",
+        kind: "mountain-scenery",
+        position: { x: -100, y: 1.5, z: 0 },
+        yawRad: 0.25,
+        uniformScale: 30,
+      },
+    ],
+    createObjectUrl: () => "blob:unused",
+    revokeObjectUrl() {},
+    fetchAsset: async () => modelBytes,
+    loadContainer: async (_bytes, _scene, assetDescriptor) =>
+      fakeTemplate(assetDescriptor.id, roots),
+  });
+
+  assert.equal(roots.length, 1);
+  assert.deepEqual(roots[0].metadata, {
+    vincityPresentation: "kenney-city-world",
+    vincityPresentationKind: "mountain-scenery",
+    instanceId: "presentation-only-mountain:west:1:nature:rock-tall-a",
+    sourceFeatureId: null,
+    presentationFeatureId: "presentation-only-mountain-context",
+    geographicTruth: false,
+    collision: "none",
+  });
+  assert.equal(roots[0].isPickable, false);
+  assert.equal(roots[0].child.isPickable, false);
+  adapter.dispose();
 });
 
 test("a verified Kenney daylight panorama is hidden in overview and shown at street level", async () => {
@@ -1024,4 +1209,150 @@ test("Kenney adapter rejects invalid layouts and cleans partially loaded templat
     /reusable template/,
   );
   assert.deepEqual(revoked, ["blob:texture"]);
+});
+
+test("streamed building tiles deduplicate boundary instances and atomically retain shell fallback", async () => {
+  const roots = [];
+  const fetchedAssetIds = [];
+  const catalogue = starterCatalogueFor([
+    "building-small-a",
+    "building-small-b",
+  ]);
+  const semantic = {
+    releaseId: "nha-trang-downtown-v3",
+    coordinateSystem: {
+      origin: {
+        crs: "EPSG:32649",
+        eastingM: 303_800,
+        northingM: 1_353_800,
+      },
+    },
+    presentation: {
+      canonicalBuildingShells: "replace-streamed-kenney-v1",
+    },
+    features: [
+      {
+        id: "canonical-building",
+        kind: "building",
+        localGeometry: [
+          { x: 0, y: 0, z: 0 },
+          { x: 8, y: 0, z: 0 },
+          { x: 8, y: 0, z: 8 },
+          { x: 0, y: 0, z: 8 },
+        ],
+      },
+    ],
+  };
+  const placement = {
+    instanceId: "canonical-building::building-small-a::0",
+    assetId: "building-small-a",
+    featureId: "canonical-building",
+    kind: "building",
+    position: { x: 4, y: 0, z: 4 },
+    yawRad: 0,
+    uniformScale: 6,
+  };
+  let requestedDocument = {
+    canonicalFeatureCount: 1,
+    placements: [placement],
+  };
+  const adapter = await createBabylonKenneyCityKit({
+    scene: {},
+    semantic,
+    manifestUrl: "https://vincity.test/world/manifest.json",
+    baseUrl: "https://vincity.test/game/",
+    cryptoImpl: webcrypto,
+    loadCatalogue: async () => catalogue,
+    createLayout: ({ features, includeBuildingInstances }) => {
+      assert.equal(features, semantic.features);
+      assert.equal(includeBuildingInstances, false);
+      return [];
+    },
+    fetchBuildingPresentation: async () => requestedDocument,
+    createObjectUrl: () => "blob:verified-colormap",
+    revokeObjectUrl() {},
+    fetchAsset: async (descriptor) => {
+      fetchedAssetIds.push(descriptor.id);
+      return bytesForStarterRuntimeDescriptor(descriptor);
+    },
+    loadContainer: async (_bytes, _scene, descriptor) =>
+      fakeTemplate(descriptor.id, roots),
+  });
+  assert.equal(fetchedAssetIds.includes("starter:building-small-a"), false);
+  assert.equal(fetchedAssetIds.includes("starter:building-small-b"), false);
+
+  const containerA = {
+    meshes: [
+      {
+        visibility: 1,
+        receiveShadows: true,
+        material: { name: "dioramaFacadeBlue" },
+      },
+      {
+        visibility: 1,
+        receiveShadows: true,
+        material: { name: "dioramaTreeFoliage" },
+      },
+    ],
+  };
+  const containerB = {
+    meshes: [
+      {
+        visibility: 1,
+        receiveShadows: true,
+        material: { name: "dioramaRoof" },
+      },
+    ],
+  };
+  const product = (tileId) => ({
+    residencyKey: `${tileId}/render-street-lod0`,
+    tileId,
+    buildingPresentation: {},
+  });
+  const releaseA = await adapter.prepareRenderTile(
+    containerA,
+    product("tile-a"),
+  );
+  assert.equal(fetchedAssetIds.includes("starter:building-small-a"), true);
+  assert.equal(fetchedAssetIds.includes("starter:building-small-b"), false);
+  const buildingRoot = roots[0];
+  const releaseB = await adapter.prepareRenderTile(
+    containerB,
+    product("tile-b"),
+  );
+
+  assert.equal(roots.length, 1);
+  assert.equal(containerA.meshes[0].visibility, 0);
+  assert.equal(containerA.meshes[1].visibility, 1);
+  assert.equal(containerB.meshes[0].visibility, 0);
+  assert.equal(adapter.getSnapshot().streamedBuildingInstanceCount, 1);
+  releaseA();
+  assert.equal(buildingRoot.disposed, false);
+  releaseB();
+  assert.equal(buildingRoot.disposed, true);
+  assert.equal(adapter.getSnapshot().streamedBuildingInstanceCount, 0);
+
+  requestedDocument = {
+    canonicalFeatureCount: 1,
+    placements: [{ ...placement, assetId: "unknown-building" }],
+  };
+  const fallbackMesh = {
+    visibility: 1,
+    receiveShadows: true,
+    material: { name: "dioramaFacadeCoral" },
+  };
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    const releaseFallback = await adapter.prepareRenderTile(
+      { meshes: [fallbackMesh] },
+      product("tile-fallback"),
+    );
+    assert.equal(fallbackMesh.visibility, 1);
+    assert.equal(adapter.getSnapshot().buildingPresentationErrorCount, 1);
+    releaseFallback();
+  } finally {
+    console.error = originalConsoleError;
+  }
+  adapter.dispose();
 });

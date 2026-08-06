@@ -4,10 +4,13 @@ import {
   deepFreeze,
 } from "../engine/contracts.mjs";
 import { defineMod } from "../engine/mods.mjs";
-import { NHA_TRANG_CORE_RELEASE } from "../world/releases/nhaTrangCore.mjs";
+import { NHA_TRANG_DOWNTOWN_RELEASE } from "../world/releases/nhaTrangDowntown.mjs";
 
-export const SOLO_STATE_SCHEMA_VERSION = 3;
-const RETIRED_WORLD_RELEASE_ID = "nha-trang-core-v1";
+export const SOLO_STATE_SCHEMA_VERSION = 4;
+const RETIRED_WORLD_RELEASES = new Map([
+  ["nha-trang-core-v1", new Set([1, 2])],
+  ["nha-trang-core-v2", new Set([3])],
+]);
 const VEHICLE_TRANSPORTS = Object.freeze(["scooter", "car", "bus"]);
 const TRANSPORTS = Object.freeze(["walking", ...VEHICLE_TRANSPORTS]);
 
@@ -15,16 +18,16 @@ export function createSoloState() {
   return deepFreeze({
     schemaVersion: SOLO_STATE_SCHEMA_VERSION,
     realm: "solo",
-    worldReleaseId: NHA_TRANG_CORE_RELEASE.id,
+    worldReleaseId: NHA_TRANG_DOWNTOWN_RELEASE.id,
     view: {
       mode: "overview",
-      center: { ...NHA_TRANG_CORE_RELEASE.center },
+      center: { ...NHA_TRANG_DOWNTOWN_RELEASE.center },
       zoom: 15.4,
       bearing: 0,
       pitch: 0,
     },
     player: {
-      position: { ...NHA_TRANG_CORE_RELEASE.center },
+      position: { ...NHA_TRANG_DOWNTOWN_RELEASE.center },
       transport: "walking",
       checkpoint: null,
       vehicleFleetCheckpoint: null,
@@ -208,7 +211,7 @@ export function validateSoloState(input) {
     if (
       state.schemaVersion !== SOLO_STATE_SCHEMA_VERSION ||
       state.realm !== "solo" ||
-      state.worldReleaseId !== NHA_TRANG_CORE_RELEASE.id ||
+      state.worldReleaseId !== NHA_TRANG_DOWNTOWN_RELEASE.id ||
       !["overview", "street"].includes(state.view?.mode) ||
       state.view.center?.crs !== "EPSG:4326" ||
       state.player?.position?.crs !== "EPSG:4326" ||
@@ -254,9 +257,9 @@ export function validateSoloState(input) {
 }
 
 /**
- * Crosses the retired v1 world boundary without treating release-bound state
+ * Crosses a retired world boundary without treating release-bound state
  * as portable. Only the camera mode is a safe preference: positions,
- * checkpoints, vehicle occupancy, and parcel claims are reset to v2 defaults.
+ * checkpoints, vehicle occupancy, and parcel claims reset to v3 defaults.
  */
 export function migrateSoloState(input) {
   let state;
@@ -267,9 +270,10 @@ export function migrateSoloState(input) {
   }
   if (validateSoloState(state)) return deepFreeze(state);
   if (
-    ![1, 2].includes(state?.schemaVersion) ||
+    !RETIRED_WORLD_RELEASES.get(state?.worldReleaseId)?.has(
+      state?.schemaVersion,
+    ) ||
     state.realm !== "solo" ||
-    state.worldReleaseId !== RETIRED_WORLD_RELEASE_ID ||
     !["overview", "street"].includes(state.view?.mode)
   ) {
     return null;

@@ -51,6 +51,7 @@
     "@axe-core/playwright": "^4.12.1",
     "@playwright/test": "^1.62.1",
     "eslint": "^10.8.0",
+    "osm-pbf-parser-node": "1.1.4",
     "prettier": "^3.9.6",
     "vite": "^8.1.5",
     "yaml": "^2.9.0"

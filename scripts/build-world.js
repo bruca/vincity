@@ -26,9 +26,9 @@ const developmentGeneratedPublicRoot = path.join(
 const generatedRoot = path.join(projectRoot, "data", "generated");
 const defaultJob = path.join(
   worldDataRoot,
-  "nha-trang-core-v2",
+  "nha-trang-downtown-v3",
   "jobs",
-  "downtown-northwest-preview.json",
+  "downtown-corridor-preview.json",
 );
 const clientPublicRoot = path.join(projectRoot, "src", "client", "public");
 const developmentVisualFeatureId =

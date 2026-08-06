@@ -198,6 +198,42 @@ test("catalog validation joins tile-scoped products to immutable artifacts", asy
   assert.deepEqual(createWorldProductCatalog(reversed), catalog);
 });
 
+test("schema-3 catalogues bind immutable building-presentation sidecars to render products", async () => {
+  const { createWorldProductCatalog } = await selectionModule();
+  const input = fixture();
+  input.tileIndex.schemaVersion = 3;
+  const sourceProduct = input.tileIndex.tiles[0].products[0];
+  const artifactId = "building-presentation-tile-center";
+  sourceProduct.buildingPresentation = {
+    productKind: "canonical-building-presentation-input",
+    artifactId,
+    canonicalFeatureCount: 2,
+    placementCount: 3,
+    ownershipRule: "geometry-vertex-mean-half-open-tile-v1",
+  };
+  input.manifest.artifacts.push({
+    id: artifactId,
+    mediaType: "application/vnd.vincity.building-presentation+json",
+    digest: `sha256:${SHA256}`,
+    bytes: 128,
+    url: `objects/${artifactId}.buildings.json`,
+  });
+
+  const product = createWorldProductCatalog(input).products.find(
+    ({ artifactId: id }) => id === sourceProduct.artifactId,
+  );
+  assert.equal(product.buildingPresentation.artifact.id, artifactId);
+  assert.equal(product.buildingPresentation.canonicalFeatureCount, 2);
+  assert.equal(product.buildingPresentation.placementCount, 3);
+
+  const invalid = clone(input);
+  invalid.tileIndex.tiles[0].products[0].buildingPresentation.placementCount = 1;
+  assertCode(
+    () => createWorldProductCatalog(invalid),
+    "invalid_world_product_reference",
+  );
+});
+
 test("catalog validation rejects broken releases, artifacts, LODs, products, and seams", async () => {
   const { createWorldProductCatalog } = await selectionModule();
   const invalidJson = fixture();

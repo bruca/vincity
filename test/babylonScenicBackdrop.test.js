@@ -28,7 +28,7 @@ function semanticFeatures() {
   ];
 }
 
-test("scenic layout puts sea beyond the sourced beach and mountains elsewhere", async () => {
+test("scenic layout puts sea beyond the sourced beach without generated mountains", async () => {
   const { createScenicBackdropLayout } =
     await import("../src/client/babylonScenicBackdrop.mjs");
   const layout = createScenicBackdropLayout(semanticFeatures());
@@ -40,8 +40,7 @@ test("scenic layout puts sea beyond the sourced beach and mountains elsewhere", 
     layout.sea.ruleId,
     "source-beach-nearest-boundary-sea-context-v1",
   );
-  assert.equal(layout.mountains.length, 12);
-  assert.ok(layout.mountains.every(({ position }) => position.x < 100));
+  assert.deepEqual(layout.mountains, []);
   assert.equal(Object.isFrozen(layout), true);
   assert.deepEqual(createScenicBackdropLayout([]), {
     sea: null,
@@ -73,13 +72,13 @@ test("Babylon scenic meshes are presentation-only and never pickable", async (t)
   assert.deepEqual(snapshot, {
     state: "ready",
     seaState: "presentation-only",
-    mountainCount: 12,
+    mountainCount: 0,
     geographicTruth: false,
   });
   const scenicMeshes = scene.meshes.filter(
     ({ metadata }) => metadata?.vincityPresentation === "scenic-backdrop",
   );
-  assert.equal(scenicMeshes.length, 13);
+  assert.equal(scenicMeshes.length, 1);
   assert.equal(
     scenicMeshes.every(
       (mesh) =>

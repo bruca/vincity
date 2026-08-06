@@ -86,11 +86,20 @@ function sourceReference(element) {
   return `${element.type}/${element.id}`;
 }
 
+function coordinateParts(element) {
+  const geometries = Array.isArray(element.geometries)
+    ? element.geometries
+    : [element.geometry];
+  return geometries
+    .filter(Array.isArray)
+    .map((geometry) =>
+      geometry.filter(finiteCoordinate).map(({ lon, lat }) => [lon, lat]),
+    )
+    .filter((geometry) => geometry.length > 0);
+}
+
 function coordinates(element) {
-  if (!Array.isArray(element.geometry)) return [];
-  return element.geometry
-    .filter(finiteCoordinate)
-    .map(({ lon, lat }) => [lon, lat]);
+  return coordinateParts(element).flat();
 }
 
 function isClosedPolygon(points) {
@@ -427,33 +436,41 @@ export function normalizeOsmSnapshot(snapshot, { sourceId, bounds = null }) {
   for (const element of snapshot.elements) {
     if (
       !element ||
-      !["node", "way"].includes(element.type) ||
+      !["node", "way", "relation"].includes(element.type) ||
       !Number.isSafeInteger(element.id)
     ) {
       continue;
     }
     const tags = element.tags || {};
-    const points = coordinates(element);
-    const polygon = isClosedPolygon(points)
-      ? clipWgs84PolygonRing(points, bounds)
-      : null;
+    const parts = coordinateParts(element);
+    const points = parts.flat();
+    const polygons = parts
+      .filter(isClosedPolygon)
+      .map((part) => clipWgs84PolygonRing(part, bounds))
+      .filter(Boolean);
 
-    if (element.type === "way" && tags.building && polygon) {
+    if (element.type !== "node" && tags.building && polygons.length > 0) {
       const height = buildingHeight(tags);
-      features.push({
-        ...baseFeature(element, sourceId, "building"),
-        geometry: { type: "Polygon", coordinates: [polygon] },
-        properties: {
-          ...names(tags),
-          building: normalizeName(tags.building),
-          category: placeCategory(tags),
-          roofShape: normalizeName(tags["roof:shape"]),
-          address: {
-            houseNumber: normalizeName(tags["addr:housenumber"]),
-            street: normalizeName(tags["addr:street"]),
+      polygons.forEach((polygon, index) => {
+        const feature = baseFeature(element, sourceId, "building");
+        if (polygons.length > 1) {
+          feature.id = `${feature.id}-part-${index + 1}`;
+        }
+        features.push({
+          ...feature,
+          geometry: { type: "Polygon", coordinates: [polygon] },
+          properties: {
+            ...names(tags),
+            building: normalizeName(tags.building),
+            category: placeCategory(tags),
+            roofShape: normalizeName(tags["roof:shape"]),
+            address: {
+              houseNumber: normalizeName(tags["addr:housenumber"]),
+              street: normalizeName(tags["addr:street"]),
+            },
+            ...height,
           },
-          ...height,
-        },
+        });
       });
     }
 
@@ -476,15 +493,21 @@ export function normalizeOsmSnapshot(snapshot, { sourceId, bounds = null }) {
     }
 
     const area = areaKind(tags);
-    if (element.type === "way" && area && polygon) {
-      features.push({
-        ...baseFeature(element, sourceId, area),
-        geometry: { type: "Polygon", coordinates: [polygon] },
-        properties: {
-          ...names(tags),
-          category: area,
-          surface: normalizeName(tags.surface),
-        },
+    if (element.type !== "node" && area && polygons.length > 0) {
+      polygons.forEach((polygon, index) => {
+        const feature = baseFeature(element, sourceId, area);
+        if (polygons.length > 1) {
+          feature.id = `${feature.id}-part-${index + 1}`;
+        }
+        features.push({
+          ...feature,
+          geometry: { type: "Polygon", coordinates: [polygon] },
+          properties: {
+            ...names(tags),
+            category: area,
+            surface: normalizeName(tags.surface),
+          },
+        });
       });
     }
 

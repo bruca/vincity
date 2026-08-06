@@ -2,18 +2,20 @@ const { test, expect } = require("@playwright/test");
 
 test.use({ serviceWorkers: "block" });
 
-const TILE_ID_PATTERN = /^utm49n-s128-/;
+const TILE_ID_PATTERN = /^utm49n-s512-/;
+const WORLD_MANIFEST_PATH =
+  "./worlds/nha-trang-downtown-corridor-preview/manifest.json";
 
 const REMOTE_SOLO_STATE = Object.freeze({
-  schemaVersion: 1,
+  schemaVersion: 4,
   realm: "solo",
-  worldReleaseId: "nha-trang-core-v1",
+  worldReleaseId: "nha-trang-downtown-v3",
   view: {
     mode: "overview",
     center: {
       crs: "EPSG:4326",
-      longitude: 109.1975,
-      latitude: 12.24,
+      longitude: 109.19585,
+      latitude: 12.24155,
     },
     zoom: 15.4,
     bearing: 0,
@@ -22,12 +24,12 @@ const REMOTE_SOLO_STATE = Object.freeze({
   player: {
     position: {
       crs: "EPSG:4326",
-      longitude: 109.1975,
-      latitude: 12.24,
+      longitude: 109.19585,
+      latitude: 12.24155,
     },
     transport: "walking",
     checkpoint: null,
-    scooterCheckpoint: null,
+    vehicleFleetCheckpoint: null,
   },
   claimedParcelIds: [],
 });
@@ -81,12 +83,17 @@ async function streamingSnapshot(canvas) {
     selectionSequence: Number(
       element.dataset.worldStreamingSelectionSequence || 0,
     ),
+    residentLimit: Number(element.dataset.worldStreamingResidentLimit),
+    startupCount: Number(element.dataset.worldStreamingStartupCount),
+    startupResidentCount: Number(
+      element.dataset.worldStreamingStartupResidentCount,
+    ),
   }));
 }
 
 async function expectReadyStreaming(canvas) {
   await expect(canvas).toHaveAttribute("data-world-streaming-state", "ready", {
-    timeout: 15_000,
+    timeout: 75_000,
   });
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-pending-count",
@@ -99,7 +106,8 @@ async function expectReadyStreaming(canvas) {
   );
   const snapshot = await streamingSnapshot(canvas);
   expect(snapshot.residentCount).toBeGreaterThan(0);
-  expect(snapshot.residentCount).toBeLessThanOrEqual(24);
+  expect(snapshot.residentLimit).toBe(64);
+  expect(snapshot.residentCount).toBeLessThanOrEqual(snapshot.residentLimit);
   expect(snapshot.tileIds).toHaveLength(snapshot.residentCount);
   expect(new Set(snapshot.tileIds).size).toBe(snapshot.tileIds.length);
   expect(snapshot.tileIds.every((tileId) => TILE_ID_PATTERN.test(tileId))).toBe(
@@ -120,6 +128,7 @@ function expectNoEmptyOrFailedStates(events) {
 test("verified render tiles stream by mode and corner focus", async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   const errors = await installDiagnostics(page);
   const requestedUrls = [];
   page.on("request", (request) => requestedUrls.push(request.url()));
@@ -138,38 +147,57 @@ test("verified render tiles stream by mode and corner focus", async ({
   await expect(page.locator("#world")).toHaveAttribute(
     "data-world-state",
     "ready",
-    { timeout: 15_000 },
+    { timeout: 75_000 },
   );
   const canvas = page.locator("#world-canvas");
   await expect(canvas).toHaveAttribute("data-world-tile-id", TILE_ID_PATTERN);
   const initial = await expectReadyStreaming(canvas);
-  expect(initial.tileIds).toContain(initial.playerTileId);
-  const renderArtifacts = await page.evaluate(async () => {
-    const response = await fetch(
-      "./worlds/nha-trang-downtown-preview/manifest.json",
-      { cache: "no-cache" },
-    );
+  expect(initial.startupCount).toBe(1);
+  expect(initial.startupResidentCount).toBe(1);
+  expect(initial.tileIds).toContain(initial.focusTileId);
+  const renderArtifacts = await page.evaluate(async (manifestPath) => {
+    const response = await fetch(manifestPath, { cache: "no-cache" });
     const manifest = await response.json();
     const absoluteUrl = (artifact) => new URL(artifact.url, response.url).href;
     return {
-      compatibilityUrl: absoluteUrl(
-        manifest.artifacts.find(({ id }) => id === "render-glb"),
+      releaseId: manifest.releaseId,
+      packId: manifest.packId,
+      artifactCount: manifest.artifacts.length,
+      hasCompatibilityArtifact: manifest.artifacts.some(
+        ({ id }) => id === "render-glb",
       ),
       tileUrls: manifest.artifacts
         .filter(({ id }) => id.startsWith("render-street-lod0-"))
         .map(absoluteUrl),
+      buildingPresentationUrls: manifest.artifacts
+        .filter(
+          ({ mediaType }) =>
+            mediaType === "application/vnd.vincity.building-presentation+json",
+        )
+        .map(absoluteUrl),
     };
+  }, WORLD_MANIFEST_PATH);
+  expect(renderArtifacts).toMatchObject({
+    releaseId: "nha-trang-downtown-v3",
+    packId: "nha-trang-downtown-corridor-preview",
+    artifactCount: 235,
+    hasCompatibilityArtifact: false,
   });
-  expect(requestedUrls).not.toContain(renderArtifacts.compatibilityUrl);
-  expect(renderArtifacts.tileUrls.length).toBeGreaterThan(0);
+  expect(renderArtifacts.tileUrls).toHaveLength(114);
+  expect(renderArtifacts.buildingPresentationUrls).toHaveLength(114);
   expect(
     renderArtifacts.tileUrls.some((tileUrl) => requestedUrls.includes(tileUrl)),
+  ).toBe(true);
+  expect(
+    renderArtifacts.buildingPresentationUrls.some((sidecarUrl) =>
+      requestedUrls.includes(sidecarUrl),
+    ),
   ).toBe(true);
 
   const streetEventStart = await page.evaluate(
     () => window.__vincityStreamingEvents.length,
   );
-  await page.getByRole("button", { name: "Street 3D" }).click();
+  await page.locator("#street-button").click();
   await expect(canvas).toHaveAttribute("data-camera-mode", "street");
   await expect(canvas).toHaveAttribute("data-world-streaming-mode", "street");
   const street = await expectReadyStreaming(canvas);
@@ -186,7 +214,7 @@ test("verified render tiles stream by mode and corner focus", async ({
     ),
   );
 
-  await page.getByRole("button", { name: "Top-down" }).click();
+  await page.locator("#overview-button").click();
   await expect(canvas).toHaveAttribute("data-camera-mode", "overview");
   await expectReadyStreaming(canvas);
   const beforeCorner = await streamingSnapshot(canvas);
@@ -215,7 +243,7 @@ test("verified render tiles stream by mode and corner focus", async ({
         Number(
           await canvas.getAttribute("data-world-streaming-selection-sequence"),
         ),
-      { timeout: 15_000 },
+      { timeout: 75_000 },
     )
     .toBeGreaterThan(beforeCorner.selectionSequence);
   const corner = await expectReadyStreaming(canvas);

@@ -65,7 +65,7 @@ The initial manifest contract is:
   },
   "compatibility": {
     "modApi": ">=1.0.0 <2.0.0",
-    "worldReleaseIds": ["nha-trang-core-v2"]
+    "worldReleaseIds": ["nha-trang-downtown-v3"]
   },
   "capabilities": ["blueprints", "decorations", "materials", "locales"],
   "content": {
@@ -78,7 +78,7 @@ The initial manifest contract is:
 }
 ```
 
-`nha-trang-core-v2` is currently planned, not published. Manifest, content, and asset schemas are versioned in `packages/contracts` once scaffolded. Unknown required fields, undeclared files, duplicate normalized paths, and unsupported capabilities cause rejection.
+`nha-trang-downtown-v3` is currently planned, not published. A successful local build or browser preview does not make it an approved mod target for a Shared Realm. The separately pinned `nha-trang-core-v2` curator release is a distinct compatibility identity; a mod that names v2 is never silently retargeted to v3. Manifest, content, and asset schemas are versioned in `packages/contracts` once scaffolded. Unknown required fields, undeclared files, duplicate normalized paths, and unsupported capabilities cause rejection.
 
 Mod IDs use lower-case reverse-DNS syntax and namespace every content ID, for example `com.example.nhatrang-cafe-kit:blueprint/cafe`. Versions follow semantic versioning. Dependencies must be exact or bounded compatible versions and cannot form cycles.
 
@@ -132,7 +132,7 @@ A validation failure must be actionable without rendering attacker-controlled ri
 
 The browser stores validated solo packages and indexes in IndexedDB. Enabling a mod creates a new ordered mod-set revision for the Solo Realm. Load order is deterministic: dependencies first, then explicit user order, with namespace collisions rejected rather than overwritten.
 
-A save records the mod ID, version, normalized content hash, and schema version for every referenced entity. Before opening a save, the client checks availability and compatibility. Missing content is represented by a safe noninteractive placeholder retaining original IDs and transforms.
+A save records the mod ID, version, normalized content hash, and schema version for every referenced entity. Before opening a save, the client checks availability and compatibility. Missing content is represented by a safe noninteractive placeholder retaining original IDs and transforms. The schema-4 Solo migration from retired v1/v2 releases resets position, claims, checkpoints, and fleet state; it does not migrate release-bound mod content to v3 automatically.
 
 Shared-world connection negotiation sends only the client's installed hashes. The server returns the authoritative allowlist and asset URLs; it never trusts local validation or accepts a client-uploaded shared asset during zone join.
 

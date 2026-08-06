@@ -10,6 +10,7 @@ let KENNEY_BUILDING_COMPOUND_MAX_HEIGHT_M;
 let KENNEY_CITY_ASSET_BOUNDS;
 let KENNEY_COASTAL_CORRIDOR_MAX_DISTANCE_M;
 let KENNEY_COASTAL_PALM_ASSET_IDS;
+let KENNEY_COASTAL_SCENERY_ASSET_IDS;
 let KENNEY_COMMERCIAL_ASSET_IDS;
 let KENNEY_DIORAMA_SURFACE_RADIUS_CELLS;
 let KENNEY_DIORAMA_SURFACE_TOP_Y_M;
@@ -19,11 +20,13 @@ let KENNEY_MAX_BUILDING_COMPONENTS_PER_FEATURE;
 let KENNEY_MODULAR_BUILDING_ASSET_IDS;
 let KENNEY_MODULAR_HOUSE_ASSET_IDS;
 let KENNEY_MODULAR_TOWER_ASSET_IDS;
+let KENNEY_MOUNTAIN_SCENERY_ASSET_IDS;
 let KENNEY_ROAD_FURNITURE_ASSET_IDS;
 let KENNEY_SUBURBAN_ASSET_IDS;
 let KENNEY_TREE_ASSET_IDS;
 let KENNEY_VISUAL_GRID_CELL_M;
 let createKenneyCityLayout;
+let createKenneySceneryInstances;
 let selectKenneyOverviewFocus;
 
 test.before(async () => {
@@ -35,6 +38,7 @@ test.before(async () => {
     KENNEY_CITY_ASSET_BOUNDS,
     KENNEY_COASTAL_CORRIDOR_MAX_DISTANCE_M,
     KENNEY_COASTAL_PALM_ASSET_IDS,
+    KENNEY_COASTAL_SCENERY_ASSET_IDS,
     KENNEY_COMMERCIAL_ASSET_IDS,
     KENNEY_DIORAMA_SURFACE_RADIUS_CELLS,
     KENNEY_DIORAMA_SURFACE_TOP_Y_M,
@@ -44,11 +48,13 @@ test.before(async () => {
     KENNEY_MODULAR_BUILDING_ASSET_IDS,
     KENNEY_MODULAR_HOUSE_ASSET_IDS,
     KENNEY_MODULAR_TOWER_ASSET_IDS,
+    KENNEY_MOUNTAIN_SCENERY_ASSET_IDS,
     KENNEY_ROAD_FURNITURE_ASSET_IDS,
     KENNEY_SUBURBAN_ASSET_IDS,
     KENNEY_TREE_ASSET_IDS,
     KENNEY_VISUAL_GRID_CELL_M,
     createKenneyCityLayout,
+    createKenneySceneryInstances,
     selectKenneyOverviewFocus,
   } = await import("../src/client/kenneyCityLayout.mjs"));
 });
@@ -205,6 +211,48 @@ function expansionAssetBounds() {
       max: { x: 0.52, y: 1.31, z: 0.52 },
     };
   }
+  Object.assign(assetBounds, {
+    "nature:platform-beach": {
+      kind: "coastal-scenery-template",
+      min: { x: -0.445000023, y: -0.05, z: -0.3539196 },
+      max: { x: 0.4481971, y: 0.0324999958, z: 0.369999975 },
+    },
+    "nature:rock-large-a": {
+      kind: "coastal-scenery-template",
+      min: { x: -0.392453343, y: -0.050000000000000294, z: -0.5077307 },
+      max: { x: 0.392453343, y: 0.20977596600000004, z: 0.5077307 },
+    },
+    "nature:rock-large-b": {
+      kind: "coastal-scenery-template",
+      min: { x: -0.383357555, y: -0.05000000000000059, z: -0.5077307 },
+      max: { x: 0.383357555, y: 0.38025400000000004, z: 0.5077307 },
+    },
+    "nature:cliff-block-slope-rock": {
+      kind: "terrain-scenery-template",
+      min: { x: -0.599999964, y: -0.050000005021570273, z: -0.5 },
+      max: { x: 0.6, y: 0.95, z: 0.5 },
+    },
+    "nature:cliff-large-rock": {
+      kind: "terrain-scenery-template",
+      min: { x: -0.5, y: -0.05, z: 0.0814999938 },
+      max: { x: 0.5, y: 0.95, z: 0.5 },
+    },
+    "nature:cliff-top-rock": {
+      kind: "terrain-scenery-template",
+      min: { x: -0.5, y: -0.05000000000000018, z: 0.231499985 },
+      max: { x: 0.5, y: 0.95, z: 0.5 },
+    },
+    "nature:rock-tall-a": {
+      kind: "terrain-scenery-template",
+      min: { x: -0.491534442, y: -0.05, z: -0.3416054 },
+      max: { x: 0.491534442, y: 0.9459259, z: 0.3416054 },
+    },
+    "nature:rock-tall-b": {
+      kind: "terrain-scenery-template",
+      min: { x: -0.382394224, y: -0.050000000000000544, z: -0.3850187 },
+      max: { x: 0.382394224, y: 0.8337796, z: 0.3850187 },
+    },
+  });
   for (const assetId of KENNEY_ROAD_FURNITURE_ASSET_IDS) {
     assetBounds[assetId] = {
       kind: "street-furniture",
@@ -856,6 +904,66 @@ test("source beach keeps sand visible and admits only bounded coastal palms", ()
   );
 });
 
+test("registered beach and mountain scenery stays cosmetic and deterministic", () => {
+  const assetBounds = expansionAssetBounds();
+  const sourceBeach = beach(
+    "beach-east",
+    rectangle({ centerX: 52, centerZ: 0, depth: 100, width: 16 }),
+  );
+  const downtown = building(
+    "building-west",
+    rectangle({ centerX: -70, centerZ: 0, depth: 28, width: 32 }),
+    18,
+  );
+  const first = createKenneySceneryInstances(
+    [sourceBeach, downtown],
+    assetBounds,
+  );
+  const second = createKenneySceneryInstances(
+    [downtown, sourceBeach],
+    assetBounds,
+  );
+  const coastal = first.filter(({ kind }) => kind === "coastal-scenery");
+  const mountains = first.filter(({ kind }) => kind === "mountain-scenery");
+
+  assert.deepEqual(first, second);
+  assert.equal(Object.isFrozen(first), true);
+  assert.equal(coastal.length, KENNEY_COASTAL_SCENERY_ASSET_IDS.length);
+  assert.equal(mountains.length, 9);
+  assert.equal(
+    coastal.every(
+      ({ assetId, featureId }) =>
+        KENNEY_COASTAL_SCENERY_ASSET_IDS.includes(assetId) &&
+        featureId === sourceBeach.id,
+    ),
+    true,
+  );
+  for (const instance of coastal) {
+    for (const corner of instanceFootprint(instance, assetBounds)) {
+      assert.equal(pointInPolygon(corner, sourceBeach.localGeometry), true);
+    }
+  }
+  assert.equal(
+    mountains.every(
+      ({ assetId, featureId, position }) =>
+        KENNEY_MOUNTAIN_SCENERY_ASSET_IDS.includes(assetId) &&
+        featureId === "presentation-only-mountain-context" &&
+        position.x < 60,
+    ),
+    true,
+  );
+  assert.deepEqual(createKenneySceneryInstances([downtown], assetBounds), []);
+  assert.deepEqual(createKenneySceneryInstances([sourceBeach], {}), []);
+  assert.equal(
+    createKenneyCityLayout({
+      features: [sourceBeach, downtown],
+      assetBounds,
+      maxInstances: 1,
+    })[0].kind,
+    "coastal-scenery",
+  );
+});
+
 test("qualified multi-pack instances resolve while canonical roads are never replaced by stock tiles", () => {
   const assetBounds = expansionAssetBounds();
   const features = [
@@ -1024,6 +1132,36 @@ test("the initial source-backed tabletop is a deterministic 25-cell square", () 
     true,
   );
   assert.ok(KENNEY_DIORAMA_SURFACE_TOP_Y_M < 0.08);
+});
+
+test("streamed mode keeps building context for the tabletop while omitting duplicate building instances", () => {
+  const source = building(
+    "building-streamed-focus",
+    rectangle({ centerX: 24, centerZ: -16, depth: 18, width: 18 }),
+    9.6,
+  );
+  const layout = createKenneyCityLayout({
+    features: [source],
+    includeBuildingInstances: false,
+  });
+
+  assert.equal(
+    layout.some(({ kind }) => kind === "building"),
+    false,
+  );
+  assert.equal(
+    layout.some(({ kind }) => kind === "surface"),
+    true,
+  );
+  assert.deepEqual(selectKenneyOverviewFocus([source]), { x: 24, z: -16 });
+  assert.throws(
+    () =>
+      createKenneyCityLayout({
+        features: [source],
+        includeBuildingInstances: "no",
+      }),
+    /must be a boolean/,
+  );
 });
 
 test("the initial composition stays downtown while including the sourced Trần Phú edge", () => {

@@ -74,7 +74,7 @@ test("solo state validation covers structure, coordinates, and boundary values",
 
   const structuralMutations = [
     (state) => {
-      state.schemaVersion = 4;
+      state.schemaVersion = 3;
     },
     (state) => {
       state.realm = "shared";
@@ -290,11 +290,11 @@ test("solo realm checkpoints a parked or ridden vehicle fleet consistently", asy
   );
 });
 
-test("solo realm migrates retired v1 saves across the release boundary", async () => {
+test("solo realm migrates retired saves across the release boundary", async () => {
   const { createSoloState, migrateSoloState, validateSoloState } =
     await import("../src/game/soloRealm.mjs");
-  const { NHA_TRANG_CORE_RELEASE } =
-    await import("../src/world/releases/nhaTrangCore.mjs");
+  const { NHA_TRANG_DOWNTOWN_RELEASE } =
+    await import("../src/world/releases/nhaTrangDowntown.mjs");
   const legacy = {
     schemaVersion: 1,
     realm: "solo",
@@ -327,14 +327,14 @@ test("solo realm migrates retired v1 saves across the release boundary", async (
     claimedParcelIds: ["parcel-one"],
   };
   const migrated = migrateSoloState(legacy);
-  assert.equal(migrated.schemaVersion, 3);
-  assert.equal(migrated.worldReleaseId, NHA_TRANG_CORE_RELEASE.id);
+  assert.equal(migrated.schemaVersion, 4);
+  assert.equal(migrated.worldReleaseId, NHA_TRANG_DOWNTOWN_RELEASE.id);
   assert.equal(migrated.player.transport, "walking");
   assert.equal(migrated.player.vehicleFleetCheckpoint, null);
   assert.equal("scooterCheckpoint" in migrated.player, false);
   assert.deepEqual(migrated.claimedParcelIds, []);
   assert.equal(migrated.player.checkpoint, null);
-  assert.deepEqual(migrated.view.center, NHA_TRANG_CORE_RELEASE.center);
+  assert.deepEqual(migrated.view.center, NHA_TRANG_DOWNTOWN_RELEASE.center);
   assert.equal(migrated.view.mode, "street");
   assert.equal(migrated.view.zoom, 18);
   assert.equal(validateSoloState(migrated), true);
@@ -345,6 +345,16 @@ test("solo realm migrates retired v1 saves across the release boundary", async (
   assert.deepEqual(currentAgain, current);
   assert.equal(Object.isFrozen(currentAgain), true);
   assert.equal(Object.isFrozen(currentAgain.player), true);
+
+  const retiredV2 = {
+    ...current,
+    schemaVersion: 3,
+    worldReleaseId: "nha-trang-core-v2",
+  };
+  assert.equal(
+    migrateSoloState(retiredV2).worldReleaseId,
+    NHA_TRANG_DOWNTOWN_RELEASE.id,
+  );
 });
 
 test("solo state rejects forged or inconsistent fleet checkpoints", async () => {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import {
   EngineContractError,
   assertIdentifier,
@@ -30,6 +31,7 @@ import {
   attachWorldTileRenderProducts,
   createWorldTileIndex,
 } from "./worldTiles.mjs";
+import { createBuildingPresentationTileDocuments } from "./buildingPresentationTiles.mjs";
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 const JOB_KEYS_V1 = new Set([
@@ -43,6 +45,7 @@ const JOB_KEYS_V1 = new Set([
   "recipe",
 ]);
 const JOB_KEYS_V2 = new Set([...JOB_KEYS_V1, "buildingSource"]);
+const JOB_KEYS_V3 = new Set([...JOB_KEYS_V2, "tileSizeM"]);
 const SOURCE_KEYS = new Set([
   "registrySourceId",
   "path",
@@ -88,7 +91,7 @@ function assertSafeRelativePath(value) {
   }
 }
 
-function assertBounds(bounds) {
+function assertBounds(bounds, maximumAreaM2 = 2_000_000) {
   if (
     !Array.isArray(bounds) ||
     bounds.length !== 4 ||
@@ -124,22 +127,27 @@ function assertBounds(bounds) {
   const areaM2 = Math.abs(
     (northeast.x - southwest.x) * (northeast.z - southwest.z),
   );
-  if (areaM2 > 2_000_000) {
+  if (areaM2 > maximumAreaM2) {
     fail(
       "world_build_area_exceeded",
-      "A single world build pack may cover at most 2 km².",
+      `This world build schema may cover at most ${maximumAreaM2 / 1_000_000} km².`,
     );
   }
 }
 
 export function defineWorldBuildJob(input) {
   const job = cloneJson(input, "world build job");
-  const jobKeys = job.schemaVersion === 2 ? JOB_KEYS_V2 : JOB_KEYS_V1;
+  const jobKeys =
+    job.schemaVersion === 3
+      ? JOB_KEYS_V3
+      : job.schemaVersion === 2
+        ? JOB_KEYS_V2
+        : JOB_KEYS_V1;
   assertExactKeys(job, jobKeys, "World build job");
-  if (job.schemaVersion !== 1 && job.schemaVersion !== 2) {
+  if (![1, 2, 3].includes(job.schemaVersion)) {
     fail(
       "unsupported_world_build_schema",
-      "World build schema must be 1 or 2.",
+      "World build schema must be 1, 2, or 3.",
     );
   }
   assertIdentifier(job.jobId, "world build job id");
@@ -151,7 +159,7 @@ export function defineWorldBuildJob(input) {
       "World builds must target preview or staging.",
     );
   }
-  assertBounds(job.bounds);
+  assertBounds(job.bounds, job.schemaVersion === 3 ? 40_000_000 : 2_000_000);
 
   assertExactKeys(job.source, SOURCE_KEYS, "World build source");
   assertIdentifier(job.source.registrySourceId, "world source id");
@@ -184,7 +192,7 @@ export function defineWorldBuildJob(input) {
     );
   }
 
-  if (job.schemaVersion === 2) {
+  if (job.schemaVersion >= 2) {
     assertExactKeys(
       job.buildingSource,
       BUILDING_SOURCE_KEYS,
@@ -230,11 +238,24 @@ export function defineWorldBuildJob(input) {
     }
   }
 
+  if (job.schemaVersion === 3 && job.tileSizeM !== 512) {
+    fail(
+      "invalid_world_tile_config",
+      "City-scale schema-3 builds require 512 metre render tiles.",
+    );
+  }
+
   assertExactKeys(job.recipe, RECIPE_KEYS, "World build recipe");
   assertIdentifier(job.recipe.id, "world build recipe id");
   assertVersion(job.recipe.version, "world build recipe version");
   assertIdentifier(job.recipe.seed, "world build seed");
-  resolveCityBuilderRecipe(job.recipe);
+  const resolvedRecipe = resolveCityBuilderRecipe(job.recipe);
+  if (job.schemaVersion === 3 && !resolvedRecipe.cityScale) {
+    fail(
+      "unsupported_world_build_recipe",
+      "City-scale schema-3 builds require a city-scale streaming recipe.",
+    );
+  }
   return deepFreeze(job);
 }
 
@@ -242,8 +263,20 @@ export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function jsonBytes(value) {
-  return Buffer.from(`${JSON.stringify(value, null, 2)}\n`, "utf8");
+function jsonBytes(value, compact = false) {
+  return Buffer.from(
+    `${JSON.stringify(value, null, compact ? undefined : 2)}\n`,
+    "utf8",
+  );
+}
+
+function parseRegisteredJson(bytes, sourcePath, errorCode, message) {
+  try {
+    const decoded = sourcePath.endsWith(".gz") ? gunzipSync(bytes) : bytes;
+    return JSON.parse(decoded.toString("utf8"));
+  } catch {
+    fail(errorCode, message);
+  }
 }
 
 function localCoordinates(geometry, origin) {
@@ -286,6 +319,203 @@ function countValues(values) {
         values.filter((candidate) => candidate === value).length,
       ]),
   );
+}
+
+function geometryCenter(localGeometry) {
+  if (!Array.isArray(localGeometry) || localGeometry.length === 0) {
+    return { x: 0, z: 0 };
+  }
+  const points = localGeometry.slice(
+    0,
+    localGeometry.length > 1 &&
+      localGeometry[0].x === localGeometry.at(-1).x &&
+      localGeometry[0].z === localGeometry.at(-1).z
+      ? -1
+      : undefined,
+  );
+  return {
+    x: points.reduce((total, point) => total + point.x, 0) / points.length,
+    z: points.reduce((total, point) => total + point.z, 0) / points.length,
+  };
+}
+
+function compactSource(source) {
+  return {
+    registrySourceId: source.registrySourceId,
+    featureId: source.featureId,
+    confidence: source.confidence,
+    pipeline: source.pipeline,
+    ...(source.datasetRelease ? { datasetRelease: source.datasetRelease } : {}),
+  };
+}
+
+function semanticBuildingSample(projectedFeatures, origin, limit) {
+  const focus = localizeWgs84([109.19585, 12.24155], origin);
+  return projectedFeatures
+    .filter(({ kind }) => kind === "building")
+    .map((feature) => {
+      const center = geometryCenter(feature.localGeometry);
+      return {
+        feature,
+        distanceM: Math.hypot(center.x - focus.x, center.z - focus.z),
+      };
+    })
+    .sort(
+      (left, right) =>
+        left.distanceM - right.distanceM ||
+        left.feature.id.localeCompare(right.feature.id),
+    )
+    .slice(0, limit)
+    .map(({ feature }) => ({
+      id: feature.id,
+      kind: feature.kind,
+      localGeometry: feature.localGeometry,
+      properties: {
+        name: feature.properties.name,
+        nameEn: feature.properties.nameEn,
+        building: feature.properties.building,
+        category: feature.properties.category,
+        heightM: feature.properties.heightM,
+        buildingLevels: feature.properties.buildingLevels,
+        sourceBuildingLevels: feature.properties.sourceBuildingLevels,
+      },
+      source: compactSource(feature.source),
+    }));
+}
+
+function axisAlignedBounds(points) {
+  return points.reduce(
+    (bounds, point) => ({
+      minX: Math.min(bounds.minX, point.x),
+      minZ: Math.min(bounds.minZ, point.z),
+      maxX: Math.max(bounds.maxX, point.x),
+      maxZ: Math.max(bounds.maxZ, point.z),
+    }),
+    { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity },
+  );
+}
+
+function createCityScaleCollisionDocument(features, origin) {
+  const cellSizeM = 128;
+  const cells = new Map();
+  for (const feature of features) {
+    if (feature.kind !== "building") continue;
+    const bounds = axisAlignedBounds(feature.localGeometry);
+    const obstacle = [bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ];
+    const minimumEastingIndex = Math.floor(bounds.minX / cellSizeM);
+    const maximumEastingIndex = Math.floor(bounds.maxX / cellSizeM);
+    const minimumNorthingIndex = Math.floor(bounds.minZ / cellSizeM);
+    const maximumNorthingIndex = Math.floor(bounds.maxZ / cellSizeM);
+    for (
+      let eastingIndex = minimumEastingIndex;
+      eastingIndex <= maximumEastingIndex;
+      eastingIndex += 1
+    ) {
+      for (
+        let northingIndex = minimumNorthingIndex;
+        northingIndex <= maximumNorthingIndex;
+        northingIndex += 1
+      ) {
+        const key = `${eastingIndex}:${northingIndex}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(obstacle);
+      }
+    }
+  }
+  return {
+    schemaVersion: 2,
+    crs: "EPSG:32649-local",
+    origin,
+    representation: "conservative-building-aabb-grid-v1",
+    cellSizeM,
+    cells: Object.fromEntries(
+      [...cells.entries()].sort(([left], [right]) => left.localeCompare(right)),
+    ),
+    limitations: [
+      "Collision uses conservative axis-aligned bounds and can block corners outside a rotated footprint.",
+      "The render products retain the complete source-derived footprint geometry.",
+    ],
+  };
+}
+
+function createRuntimeRenderTileIndex(index, buildingPresentationTiles = null) {
+  const buildingPresentationByTileId = buildingPresentationTiles
+    ? new Map(
+        buildingPresentationTiles.documents.map((entry) => [
+          entry.tileId,
+          entry,
+        ]),
+      )
+    : null;
+  if (
+    buildingPresentationTiles &&
+    (buildingPresentationTiles.releaseId !== index.releaseId ||
+      buildingPresentationTiles.tileCount !== index.tiles.length ||
+      buildingPresentationByTileId.size !== index.tiles.length)
+  ) {
+    fail(
+      "invalid_building_presentation_tiles",
+      "The runtime tile index requires one building presentation document per render tile.",
+    );
+  }
+  return {
+    schemaVersion: 3,
+    productKind: index.productKind,
+    releaseId: index.releaseId,
+    coordinateSystem: index.coordinateSystem,
+    grid: index.grid,
+    lods: index.lods,
+    tiles: index.tiles.map(({ id, bounds, neighborTileIds, products }) => {
+      const buildingPresentation = buildingPresentationByTileId?.get(id);
+      if (buildingPresentationByTileId && !buildingPresentation) {
+        fail(
+          "invalid_building_presentation_tiles",
+          `Render tile ${id} has no building presentation document.`,
+        );
+      }
+      return {
+        id,
+        bounds,
+        neighborTileIds,
+        products: products.map((product) => ({
+          ...product,
+          ...(buildingPresentation
+            ? {
+                buildingPresentation: {
+                  productKind: "canonical-building-presentation-input",
+                  artifactId: buildingPresentation.artifactId,
+                  canonicalFeatureCount: buildingPresentation.featureCount,
+                  placementCount: buildingPresentation.placementCount,
+                  ownershipRule: buildingPresentationTiles.ownershipRule,
+                },
+              }
+            : {}),
+        })),
+      };
+    }),
+    counts: {
+      tiles: index.counts.tiles,
+      featureCatalogEntries: index.counts.featureCatalogEntries,
+      boundaryPortals: index.counts.boundaryPortals,
+      seams: index.counts.seams,
+    },
+    seamValidation: {
+      status: index.seamValidation.status,
+      tileCount: index.seamValidation.tileCount,
+      seamCount: index.seamValidation.seamCount,
+      boundaryPortalCount: index.seamValidation.boundaryPortalCount,
+    },
+    renderTileValidation: index.renderTileValidation,
+    limitations: [
+      "This bounded browser index carries render residency metadata only; canonical feature and pedestrian topology catalogues remain build-time validation products.",
+      ...(buildingPresentationTiles
+        ? [
+            "Each render tile references one immutable, compact building-presentation input document so admitted cosmetic models can be streamed without changing canonical footprints or loading the whole city at startup.",
+          ]
+        : []),
+      ...index.limitations,
+    ],
+  };
 }
 
 function qualitySummary(features, roadGraph) {
@@ -383,12 +613,12 @@ export function buildWorldPack({
       "World build source bytes do not match the registered size and digest.",
     );
   }
-  let snapshot;
-  try {
-    snapshot = JSON.parse(sourceBytes.toString("utf8"));
-  } catch {
-    fail("invalid_source_json", "World build source is not valid JSON.");
-  }
+  const snapshot = parseRegisteredJson(
+    sourceBytes,
+    job.source.path,
+    "invalid_source_json",
+    "World build source is not valid JSON.",
+  );
   let world = normalizeOsmSnapshot(snapshot, {
     sourceId: job.source.registrySourceId,
     bounds: job.bounds,
@@ -410,14 +640,12 @@ export function buildWorldPack({
         "World building source bytes do not match the registered size and digest.",
       );
     }
-    try {
-      buildingCollection = JSON.parse(buildingSourceBytes.toString("utf8"));
-    } catch {
-      fail(
-        "invalid_building_source_json",
-        "World building source is not valid JSON.",
-      );
-    }
+    buildingCollection = parseRegisteredJson(
+      buildingSourceBytes,
+      job.buildingSource.path,
+      "invalid_building_source_json",
+      "World building source is not valid JSON.",
+    );
     const buildingWorld = normalizeOvertureBuildings(buildingCollection, {
       sourceId: job.buildingSource.registrySourceId,
       datasetRelease: job.buildingSource.datasetRelease,
@@ -426,6 +654,7 @@ export function buildWorldPack({
     world = mergeOvertureBuildingCoverage(world, buildingWorld);
   }
   const origin = projectBoundsCenter(job.bounds);
+  const resolvedRecipe = resolveCityBuilderRecipe(job.recipe);
   const projectedFeatures = world.features.map((feature) => ({
     id: feature.id,
     kind: feature.kind,
@@ -437,6 +666,44 @@ export function buildWorldPack({
     ({ kind, localGeometry }) =>
       kind === "place" && !Array.isArray(localGeometry),
   );
+  const semanticFeatures = resolvedRecipe.cityScale
+    ? [
+        ...projectedFeatures
+          .filter(({ kind }) => kind !== "building")
+          .map((feature) => ({
+            ...feature,
+            source: compactSource(feature.source),
+          })),
+        ...semanticBuildingSample(
+          projectedFeatures,
+          origin,
+          resolvedRecipe.semanticBuildingLimit,
+        ),
+      ].sort((left, right) => left.id.localeCompare(right.id))
+    : projectedFeatures.map((feature) => {
+        if (feature.kind !== "building") return feature;
+        const placeAnchors = placeFeatures
+          .filter(({ localGeometry }) =>
+            pointIsInsideFootprint(localGeometry, feature.localGeometry),
+          )
+          .map((place) => ({
+            featureId: place.id,
+            name: place.properties.name,
+            nameEn: place.properties.nameEn,
+            category: place.properties.category,
+            relationship: "source-place-anchor-within-footprint",
+          }));
+        const mockProfile = createMockBuildingProfile(feature, placeAnchors);
+        return {
+          ...feature,
+          mockProfile,
+          visualProfile: createCityBuilderVisualProfile({
+            feature,
+            mockProfile,
+            recipe: job.recipe,
+          }),
+        };
+      });
   const semanticDocument = {
     schemaVersion: 1,
     releaseId: job.releaseId,
@@ -465,56 +732,53 @@ export function buildWorldPack({
           },
         }
       : {}),
-    features: projectedFeatures.map((feature) => {
-      if (feature.kind !== "building") return feature;
-      const placeAnchors = placeFeatures
-        .filter(({ localGeometry }) =>
-          pointIsInsideFootprint(localGeometry, feature.localGeometry),
-        )
-        .map((place) => ({
-          featureId: place.id,
-          name: place.properties.name,
-          nameEn: place.properties.nameEn,
-          category: place.properties.category,
-          relationship: "source-place-anchor-within-footprint",
-        }));
-      const mockProfile = createMockBuildingProfile(feature, placeAnchors);
-      return {
-        ...feature,
-        mockProfile,
-        visualProfile: createCityBuilderVisualProfile({
-          feature,
-          mockProfile,
-          recipe: job.recipe,
-        }),
+    ...(resolvedRecipe.cityScale
+      ? {
+          presentation: {
+            canonicalBuildingShells: "replace-streamed-kenney-v1",
+            semanticBuildingSample: semanticFeatures.filter(
+              ({ kind }) => kind === "building",
+            ).length,
+            canonicalBuildingCount: world.counts.building,
+            sampleRule: "nearest-to-reviewed-downtown-focus-then-stable-id-v1",
+            streamedBuildingOwnershipRule:
+              "geometry-vertex-mean-half-open-tile-v1",
+          },
+        }
+      : {}),
+    features: semanticFeatures,
+  };
+  const collisionDocument = resolvedRecipe.cityScale
+    ? createCityScaleCollisionDocument(projectedFeatures, origin)
+    : {
+        schemaVersion: 1,
+        crs: "EPSG:32649-local",
+        origin,
+        obstacles: semanticDocument.features
+          .filter(({ kind }) => kind === "building")
+          .map(({ id, localGeometry, properties }) => ({
+            id,
+            footprint: localGeometry,
+            heightM: properties.heightM,
+          })),
       };
-    }),
-  };
-  const collisionDocument = {
-    schemaVersion: 1,
-    crs: "EPSG:32649-local",
-    origin,
-    obstacles: semanticDocument.features
-      .filter(({ kind }) => kind === "building")
-      .map(({ id, localGeometry, properties }) => ({
-        id,
-        footprint: localGeometry,
-        heightM: properties.heightM,
-      })),
-  };
-  const roadGraph = createNavigationGraph(semanticDocument.features);
+  const roadGraph = createNavigationGraph(projectedFeatures);
   const navigationDocument = {
     schemaVersion: 1,
     crs: "EPSG:32649-local",
     origin,
-    roadCenterlines: semanticDocument.features
-      .filter(({ kind }) => kind === "road")
-      .map(({ id, localGeometry, properties }) => ({
-        id,
-        points: localGeometry,
-        widthM: properties.widthM,
-        name: properties.name,
-      })),
+    ...(resolvedRecipe.cityScale
+      ? {}
+      : {
+          roadCenterlines: semanticDocument.features
+            .filter(({ kind }) => kind === "road")
+            .map(({ id, localGeometry, properties }) => ({
+              id,
+              points: localGeometry,
+              widthM: properties.widthM,
+              name: properties.name,
+            })),
+        }),
     roadGraph,
     safeSpawns: roadGraph.safeSpawns,
     vehicleSpawns: roadGraph.vehicleSpawns,
@@ -526,9 +790,23 @@ export function buildWorldPack({
   const logicalTileIndex = createWorldTileIndex({
     releaseId: job.releaseId,
     origin,
-    features: semanticDocument.features,
+    features: resolvedRecipe.cityScale
+      ? projectedFeatures.map((feature) => ({
+          ...feature,
+          source: compactSource(feature.source),
+        }))
+      : semanticDocument.features,
     navigationGraph: roadGraph,
+    ...(job.tileSizeM ? { tileSizeM: job.tileSizeM } : {}),
   });
+  const buildingPresentationTiles = resolvedRecipe.cityScale
+    ? createBuildingPresentationTileDocuments({
+        releaseId: job.releaseId,
+        origin,
+        features: projectedFeatures,
+        tileIndex: logicalTileIndex,
+      })
+    : null;
   const render = createTexturedWorldRenderArtifacts({
     world,
     bounds: job.bounds,
@@ -538,6 +816,7 @@ export function buildWorldPack({
     visualProfiles: new Map(
       semanticDocument.features
         .filter(({ kind }) => kind === "building")
+        .filter(({ visualProfile }) => visualProfile)
         .map(({ id, visualProfile }) => [id, visualProfile]),
     ),
   });
@@ -548,7 +827,7 @@ export function buildWorldPack({
     extension: "glb",
     bytes: tile.bytes,
   }));
-  const tileIndexDocument = attachWorldTileRenderProducts(
+  const attachedTileIndexDocument = attachWorldTileRenderProducts(
     logicalTileIndex,
     render.tiles.map((tile) => ({
       tileId: tile.tileId,
@@ -562,15 +841,24 @@ export function buildWorldPack({
     })),
     render.validation,
   );
-  const quality = qualitySummary(semanticDocument.features, roadGraph);
+  const tileIndexDocument = resolvedRecipe.cityScale
+    ? createRuntimeRenderTileIndex(
+        attachedTileIndexDocument,
+        buildingPresentationTiles,
+      )
+    : attachedTileIndexDocument;
+  const quality = qualitySummary(
+    resolvedRecipe.cityScale ? projectedFeatures : semanticDocument.features,
+    roadGraph,
+  );
   if (world.buildingCoverage) {
     quality.buildingCoverage = world.buildingCoverage;
   }
   quality.streaming = {
-    tiles: tileIndexDocument.counts.tiles,
-    seams: tileIndexDocument.counts.seams,
-    pedestrianBoundaryPortals: tileIndexDocument.counts.boundaryPortals,
-    seamValidation: tileIndexDocument.seamValidation.status,
+    tiles: attachedTileIndexDocument.counts.tiles,
+    seams: attachedTileIndexDocument.counts.seams,
+    pedestrianBoundaryPortals: attachedTileIndexDocument.counts.boundaryPortals,
+    seamValidation: attachedTileIndexDocument.seamValidation.status,
     renderPhysicalSeamValidation: render.validation.status,
     renderTileArtifactsGenerated: true,
     renderStreetLod0Generated: true,
@@ -580,6 +868,12 @@ export function buildWorldPack({
     runtimeRenderTileStreamingEnabled: true,
     runtimeCollisionStreamingEnabled: false,
     runtimeNavigationStreamingEnabled: false,
+    buildingPresentationTileArtifactsGenerated:
+      buildingPresentationTiles !== null,
+    buildingPresentationCanonicalCoverage:
+      buildingPresentationTiles?.canonicalBuildingCount ?? 0,
+    buildingPresentationMaximumFeaturesPerTile:
+      buildingPresentationTiles?.maximumFeaturesPerTile ?? 0,
   };
   const reportDocument = {
     schemaVersion: 1,
@@ -601,7 +895,7 @@ export function buildWorldPack({
         : {}),
     },
     normalizedFeatureCounts: world.counts,
-    mesh: mesh.stats,
+    mesh: mesh?.stats ?? render.geometryStats,
     renderTiles: {
       lodId: "street-lod0",
       generated: true,
@@ -621,6 +915,33 @@ export function buildWorldPack({
       validation: render.validation,
       limitations: render.limitations,
     },
+    ...(buildingPresentationTiles
+      ? {
+          buildingPresentationTiles: {
+            generated: true,
+            tileCount: buildingPresentationTiles.tileCount,
+            canonicalBuildingCount:
+              buildingPresentationTiles.canonicalBuildingCount,
+            maximumFeaturesPerTile:
+              buildingPresentationTiles.maximumFeaturesPerTile,
+            placementCount: buildingPresentationTiles.placementCount,
+            tilePlacementReferenceCount:
+              buildingPresentationTiles.tilePlacementReferenceCount,
+            maximumPlacementsPerTile:
+              buildingPresentationTiles.maximumPlacementsPerTile,
+            minimumUniformScaleM:
+              buildingPresentationTiles.minimumUniformScaleM,
+            lowConfidenceScaleRule:
+              buildingPresentationTiles.lowConfidenceScaleRule,
+            lowConfidenceScaleFeatureIds:
+              buildingPresentationTiles.lowConfidenceScaleFeatureIds,
+            ownershipRule: buildingPresentationTiles.ownershipRule,
+            limitations: [
+              "These immutable JSON products are renderer inputs only; canonical render shells remain the verified fallback if admitted art cannot be loaded.",
+            ],
+          },
+        }
+      : {}),
     quality,
   };
   const sourceRegistryDocument = {
@@ -668,48 +989,53 @@ export function buildWorldPack({
     "",
   ].join("\n");
 
+  const compactJson = resolvedRecipe.cityScale;
   const generated = [
-    {
-      id: "render-glb",
-      mediaType: "model/gltf-binary",
-      extension: "glb",
-      bytes: mesh.bytes,
-    },
+    ...(mesh
+      ? [
+          {
+            id: "render-glb",
+            mediaType: "model/gltf-binary",
+            extension: "glb",
+            bytes: mesh.bytes,
+          },
+        ]
+      : []),
     {
       id: "semantic-scene",
       mediaType: "application/json",
       extension: "scene.json",
-      bytes: jsonBytes(semanticDocument),
+      bytes: jsonBytes(semanticDocument, compactJson),
     },
     {
       id: "collision",
       mediaType: "application/json",
       extension: "collision.json",
-      bytes: jsonBytes(collisionDocument),
+      bytes: jsonBytes(collisionDocument, compactJson),
     },
     {
       id: "navigation-preview",
       mediaType: "application/json",
       extension: "navigation.json",
-      bytes: jsonBytes(navigationDocument),
+      bytes: jsonBytes(navigationDocument, compactJson),
     },
     {
       id: "world-tile-index",
       mediaType: "application/json",
       extension: "tiles.json",
-      bytes: jsonBytes(tileIndexDocument),
+      bytes: jsonBytes(tileIndexDocument, compactJson),
     },
     {
       id: "build-report",
       mediaType: "application/json",
       extension: "report.json",
-      bytes: jsonBytes(reportDocument),
+      bytes: jsonBytes(reportDocument, compactJson),
     },
     {
       id: "source-registry",
       mediaType: "application/json",
       extension: "sources.json",
-      bytes: jsonBytes(sourceRegistryDocument),
+      bytes: jsonBytes(sourceRegistryDocument, compactJson),
     },
     {
       id: "attribution",
@@ -717,6 +1043,16 @@ export function buildWorldPack({
       extension: "attribution.txt",
       bytes: Buffer.from(attributionText, "utf8"),
     },
+    ...(buildingPresentationTiles
+      ? buildingPresentationTiles.documents.map(
+          ({ artifactId: id, document }) => ({
+            id,
+            mediaType: "application/vnd.vincity.building-presentation+json",
+            extension: "buildings.json",
+            bytes: jsonBytes(document, true),
+          }),
+        )
+      : []),
     ...tileRenderGenerated,
   ];
   const artifacts = generated.map(({ id, mediaType, extension, bytes }) =>

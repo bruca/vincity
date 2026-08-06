@@ -89,6 +89,38 @@ function collisionSamples(point, radiusM) {
   ];
 }
 
+export function isSupportedCollisionDocument(collision) {
+  return (
+    Array.isArray(collision?.obstacles) ||
+    (collision?.schemaVersion === 2 &&
+      collision?.representation === "conservative-building-aabb-grid-v1" &&
+      Number.isFinite(collision?.cellSizeM) &&
+      collision.cellSizeM > 0 &&
+      collision.cellSizeM <= 1_024 &&
+      collision?.cells &&
+      typeof collision.cells === "object" &&
+      !Array.isArray(collision.cells))
+  );
+}
+
+function sampleIntersectsCollisionGrid(sample, collision) {
+  const key = `${Math.floor(sample.x / collision.cellSizeM)}:${Math.floor(
+    sample.z / collision.cellSizeM,
+  )}`;
+  const obstacles = collision.cells[key];
+  if (!Array.isArray(obstacles)) return false;
+  return obstacles.some(
+    (bounds) =>
+      Array.isArray(bounds) &&
+      bounds.length === 4 &&
+      bounds.every(Number.isFinite) &&
+      sample.x >= bounds[0] &&
+      sample.z >= bounds[1] &&
+      sample.x <= bounds[2] &&
+      sample.z <= bounds[3],
+  );
+}
+
 export function isLocalPoseWalkable(
   localPose,
   collision,
@@ -102,15 +134,19 @@ export function isLocalPoseWalkable(
   ) {
     return false;
   }
-  const obstacles = collision?.obstacles;
-  if (!Array.isArray(obstacles)) return false;
+  if (!isSupportedCollisionDocument(collision)) return false;
+  const samples = collisionSamples(localPose, radiusM);
+  if (collision.schemaVersion === 2) {
+    return !samples.some((sample) =>
+      sampleIntersectsCollisionGrid(sample, collision),
+    );
+  }
+  const obstacles = collision.obstacles;
   return !obstacles.some(
     ({ footprint }) =>
       Array.isArray(footprint) &&
       footprint.length >= 3 &&
-      collisionSamples(localPose, radiusM).some((sample) =>
-        pointInPolygon(sample, footprint),
-      ),
+      samples.some((sample) => pointInPolygon(sample, footprint)),
   );
 }
 
@@ -195,7 +231,7 @@ export function createWorldMovementSession(input) {
     typeof spawn.id !== "string" ||
     !finiteLocalPoint(spawn.position) ||
     !Number.isFinite(spawn.headingRad) ||
-    !Array.isArray(collision?.obstacles)
+    !isSupportedCollisionDocument(collision)
   ) {
     fail(
       "invalid_world_movement_input",
@@ -289,7 +325,17 @@ function pointToSegmentDistance(point, start, end) {
 export function nearestNamedRoad(localPose, navigation) {
   if (!finiteLocalPoint(localPose)) return null;
   let nearest = null;
-  for (const road of navigation?.roadCenterlines || []) {
+  const nodeById = new Map(
+    (navigation?.roadGraph?.nodes || []).map((node) => [node.id, node]),
+  );
+  const roads = Array.isArray(navigation?.roadCenterlines)
+    ? navigation.roadCenterlines
+    : (navigation?.roadGraph?.edges || []).map((edge) => ({
+        id: edge.roadFeatureId,
+        name: edge.name,
+        points: [nodeById.get(edge.from), nodeById.get(edge.to)],
+      }));
+  for (const road of roads) {
     if (!road.name || !Array.isArray(road.points)) continue;
     for (let index = 0; index < road.points.length - 1; index += 1) {
       const start = road.points[index];

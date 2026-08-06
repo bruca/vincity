@@ -24,7 +24,7 @@ The API is designed for plain JavaScript/JSDoc clients and servers. JSON is the 
 These routes exist to exercise the current browser, tests, and local fallback. Do not extend them into the final sync/economy design.
 
 - `GET /api/health` returns `{ "ok": true, "service": "vincity-core-api", "version": "0.1.0" }`.
-- `GET /api/v1/world-releases/nha-trang-core-v2/manifest` returns `{ "release": <planned-release-definition> }`; any other ID returns 404.
+- `GET /api/v1/world-releases/nha-trang-downtown-v3/manifest` returns the normal planned v3 release definition. The separately pinned `nha-trang-core-v2` ID remains available for curator-review compatibility; any other ID returns 404.
 - `GET /api/v1/player-state` creates or resumes the `vincity_session` HttpOnly, SameSite cookie and returns `{ "state": <solo-state> }`.
 - `PUT /api/v1/player-state` accepts exactly `{ "state": <validated-solo-state> }` as `application/json`.
 
@@ -110,7 +110,7 @@ Returns or redirects to an immutable manifest. A minimal manifest has:
 ```json
 {
   "schemaVersion": 1,
-  "releaseId": "nha-trang-core-v2",
+  "releaseId": "nha-trang-downtown-v3",
   "status": "planned",
   "defaultLocale": "vi-VN",
   "supportedLocales": ["vi-VN", "en"],
@@ -118,11 +118,11 @@ Returns or redirects to an immutable manifest. A minimal manifest has:
     "type": "Polygon",
     "coordinates": [
       [
-        [109.1927, 12.239],
-        [109.199, 12.239],
-        [109.199, 12.2441],
-        [109.1927, 12.2441],
-        [109.1927, 12.239]
+        [109.179, 12.193],
+        [109.22, 12.193],
+        [109.22, 12.263],
+        [109.179, 12.263],
+        [109.179, 12.193]
       ]
     ]
   },
@@ -141,7 +141,7 @@ Returns or redirects to an immutable manifest. A minimal manifest has:
 }
 ```
 
-Example host names are non-deployable placeholders. `nha-trang-core-v2` is accurately shown as planned; publication requires nonempty immutable artifacts and successful release gates. The rectangular bounds mirror the current scaffold and must be replaced by the reviewed release polygon. Artifact URLs are same-origin or explicitly allowlisted and must match their declared hash and size.
+Example host names are non-deployable placeholders. `nha-trang-downtown-v3` is accurately shown as planned; a successful build does not publish it. Its approximately 34.8 km² rectangle is the exact current job boundary, not a claim of final municipal coverage. The transitional HTTP release definition has an empty `artifacts` list. The generated same-origin pack manifest closes over 235 artifacts: 114 independent 512 m `street-lod0` GLBs, 114 corresponding building-presentation JSON sidecars, and seven shared products, with no monolithic render GLB. Each schema-3 tile product binds its sidecar by product kind, artifact ID, canonical feature count, placement count, and the `geometry-vertex-mean-half-open-tile-v1` ownership rule. The sidecar wire shape is authoritative in [`building-presentation-tile-v1.schema.json`](../src/world/presentation/schemas/building-presentation-tile-v1.schema.json); build and browser adapters add cross-field, digest, registry, and complete-coverage checks. Release publication still requires immutable remote artifacts and all promotion gates. Artifact URLs are same-origin or explicitly allowlisted and must match their declared hash and size. V2 remains pinned only for the exact curator-review path; clients must not silently reinterpret it as v3.
 
 ## 7. Realm reads
 
@@ -154,7 +154,7 @@ Returns an authorized durable projection for initial shared join:
   "schemaVersion": 1,
   "realmId": "01JREALM",
   "realmKind": "shared",
-  "worldReleaseId": "nha-trang-core-v2",
+  "worldReleaseId": "nha-trang-downtown-v3",
   "actorId": "01JPLAYER",
   "cursor": "opaque-event-cursor",
   "player": {},
@@ -325,7 +325,7 @@ Client sequence is monotonic per connection. Server sequence is monotonic per co
 
 ```json
 {
-  "worldReleaseId": "nha-trang-core-v2",
+  "worldReleaseId": "nha-trang-downtown-v3",
   "realmId": "01JREALM",
   "zoneId": "nha-trang-core:z0",
   "entityId": "01JENTITY",
@@ -413,7 +413,7 @@ Solo mode does not call shared endpoints. It uses the same semantic command/even
 
 Local data is exportable only through a bounded, checksummed archive that is validated as untrusted on import.
 
-The current bounded Solo state is schema version 3. Its `player.transport` is exactly `walking`, `scooter`, `car`, or `bus`; vehicle kinds are not accepted as arbitrary strings. `player.checkpoint` remains the canonical versioned walking/player pose, while `player.vehicleFleetCheckpoint` is either `null` before the world pack initializes or a bounded fleet snapshot with this logical shape:
+The current bounded Solo state is schema version 4 and is bound to `nha-trang-downtown-v3`. Its `player.transport` is exactly `walking`, `scooter`, `car`, or `bus`; vehicle kinds are not accepted as arbitrary strings. `player.checkpoint` remains the canonical versioned walking/player pose, while `player.vehicleFleetCheckpoint` is either `null` before the world pack initializes or a bounded fleet snapshot with this logical shape:
 
 ```json
 {
@@ -450,4 +450,4 @@ The current bounded Solo state is schema version 3. Its `player.transport` is ex
 
 The actual initialized checkpoint contains at least one scooter, car, and bus and is bounded to 64 vehicles. IDs are unique, coordinates are canonical UTM meters, and each vehicle retains a versioned spawn reference. At most one vehicle may be ridden by the local player. When `transport` is `walking`, `activeVehicleId` must be `null`; otherwise the active vehicle must exist, be ridden by the same `playerId`, and have the matching archetype. A parked vehicle has null rider, zero speed, zero steering, and zero velocity.
 
-The persistence envelope remains version 1 while the contained Solo state is version 3. Loading a valid state bound to the retired v1 release runs a deterministic migration before persistence validation: only compatible camera mode survives; position, claims, and vehicle state reset, and the player respawns visibly on foot in v2. The fleet checkpoint is local Solo authority only. It is never accepted as a Shared Realm position, occupancy, vehicle purchase, or ownership claim.
+The persistence envelope remains version 1 while the contained Solo state is version 4. Loading a valid v1 state with schema 1 or 2, or a valid v2 state with schema 3, runs a deterministic migration before persistence validation. Only compatible camera mode survives; position, checkpoints, claims, and fleet state reset, and the player respawns visibly on foot in v3. The fleet checkpoint is local Solo authority only. It is never accepted as a Shared Realm position, occupancy, vehicle purchase, or ownership claim.

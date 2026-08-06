@@ -6,9 +6,14 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture.js";
 import "@babylonjs/loaders/glTF/index.js";
 import {
   createKenneyCityLayout,
+  KENNEY_ALL_BUILDING_ASSET_IDS,
+  KENNEY_MAX_STREAMED_BUILDING_INSTANCES_PER_TILE,
   KENNEY_VISUAL_GRID_CELL_M,
 } from "./kenneyCityLayout.mjs";
-import { loadVerifiedKenneyAssetCatalogue } from "./kenneyAssetCatalogue.mjs";
+import {
+  loadVerifiedKenneyAssetCatalogue,
+  PINNED_KENNEY_REGISTRIES,
+} from "./kenneyAssetCatalogue.mjs";
 
 export const KENNEY_CITY_KIT_COMMIT =
   "4535092b740b378b700efd9df9e27a631815b84a";
@@ -17,6 +22,22 @@ const KIT_ROOT = "./vendor/kenney/starter-kit-city-builder/";
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const GLB_MEDIA_TYPE = "model/gltf-binary";
 const PNG_MEDIA_TYPE = "image/png";
+const BUILDING_PRESENTATION_MEDIA_TYPE =
+  "application/vnd.vincity.building-presentation+json";
+const BUILDING_PRESENTATION_KIND = "canonical-building-presentation-input";
+const BUILDING_PRESENTATION_OWNERSHIP_RULE =
+  "geometry-vertex-mean-half-open-tile-v1";
+const MAX_BUILDING_PRESENTATION_BYTES = 4 * 1024 * 1024;
+const KENNEY_BUILDING_ASSET_ID_SET = new Set(KENNEY_ALL_BUILDING_ASSET_IDS);
+const KENNEY_BUILDING_REGISTRY_IDS = Object.freeze(
+  PINNED_KENNEY_REGISTRIES.filter(({ namespace }) =>
+    ["starter", "commercial", "industrial", "suburban", "modular"].includes(
+      namespace,
+    ),
+  )
+    .map(({ registryId }) => registryId)
+    .sort(),
+);
 const MAX_CONCURRENT_TEMPLATE_LOADS = 4;
 const REPLACED_PROCEDURAL_MATERIALS = new Set([
   "dioramaFacadeOrange",
@@ -37,6 +58,17 @@ const REPLACED_PROCEDURAL_MATERIALS = new Set([
   "dioramaTreeFoliageLight",
   "dioramaStreetMetal",
   "dioramaStreetLight",
+]);
+const REPLACED_PROCEDURAL_BUILDING_MATERIALS = new Set([
+  "dioramaFacadeOrange",
+  "dioramaFacadeCoral",
+  "dioramaFacadeBlue",
+  "dioramaFacadeGreen",
+  "dioramaFacadePurple",
+  "dioramaTrim",
+  "dioramaRoof",
+  "dioramaWindow",
+  "dioramaStorefront",
 ]);
 const OVERVIEW_HIDDEN_PROCEDURAL_MATERIALS = new Set(["dioramaGround"]);
 export const KENNEY_DAY_SKYBOX_ASSET_ID = "skybox:skybox-day";
@@ -230,7 +262,10 @@ function defaultSkyLayerLoader(textureUrl, scene, descriptor) {
       layer = new Layer("kenney-day-sky", null, scene, true);
       layer.texture = new Texture(textureUrl, scene, {
         noMipmap: false,
-        invertY: false,
+        // Kenney's panorama is stored with the sky at the top. Babylon's
+        // screen-space Layer UVs otherwise turn that cloud band into a false
+        // ground layer below the street horizon.
+        invertY: true,
         onLoad: complete,
         onError: fail,
         useSRGBBuffer: true,
@@ -442,6 +477,243 @@ async function fetchCatalogueAssetBytes({
   return readExactCatalogueAssetResponse(response, descriptor);
 }
 
+function buildingPresentationArtifactUrl(artifact, manifestUrl, baseUrl) {
+  let manifestAddress;
+  let artifactAddress;
+  try {
+    manifestAddress = new URL(manifestUrl, baseUrl);
+    artifactAddress = new URL(artifact?.url, manifestAddress);
+  } catch {
+    throw new Error("The building-presentation artifact URL is invalid.");
+  }
+  if (
+    !["http:", "https:"].includes(manifestAddress.protocol) ||
+    !["http:", "https:"].includes(artifactAddress.protocol) ||
+    manifestAddress.origin !== artifactAddress.origin ||
+    manifestAddress.username ||
+    manifestAddress.password ||
+    artifactAddress.username ||
+    artifactAddress.password
+  ) {
+    throw new Error(
+      "Building-presentation artifacts must use same-origin HTTP URLs.",
+    );
+  }
+  return artifactAddress.href;
+}
+
+function validateBuildingPresentationReference(input) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    input.productKind !== BUILDING_PRESENTATION_KIND ||
+    typeof input.artifactId !== "string" ||
+    input.artifactId.length < 1 ||
+    input.artifactId.length > 192 ||
+    input.artifactId !== input.artifact?.id ||
+    input.artifact?.mediaType !== BUILDING_PRESENTATION_MEDIA_TYPE ||
+    !Number.isSafeInteger(input.artifact?.bytes) ||
+    input.artifact.bytes < 1 ||
+    input.artifact.bytes > MAX_BUILDING_PRESENTATION_BYTES ||
+    !/^sha256:[a-f0-9]{64}$/.test(input.artifact?.digest || "") ||
+    typeof input.artifact?.url !== "string" ||
+    input.artifact.url.length < 1 ||
+    input.artifact.url.length > 2_048 ||
+    !Number.isSafeInteger(input.canonicalFeatureCount) ||
+    input.canonicalFeatureCount < 0 ||
+    input.canonicalFeatureCount >
+      KENNEY_MAX_STREAMED_BUILDING_INSTANCES_PER_TILE ||
+    !Number.isSafeInteger(input.placementCount) ||
+    input.placementCount < input.canonicalFeatureCount ||
+    input.placementCount > KENNEY_MAX_STREAMED_BUILDING_INSTANCES_PER_TILE ||
+    input.ownershipRule !== BUILDING_PRESENTATION_OWNERSHIP_RULE
+  ) {
+    throw new Error("The building-presentation reference is invalid.");
+  }
+  return input;
+}
+
+function validateBuildingPresentationDocument(
+  document,
+  { presentation, releaseId, tileId, origin },
+) {
+  if (
+    !document ||
+    typeof document !== "object" ||
+    Array.isArray(document) ||
+    document.schemaVersion !== 1 ||
+    document.productKind !== BUILDING_PRESENTATION_KIND ||
+    document.releaseId !== releaseId ||
+    document.tileId !== tileId ||
+    document.ownershipRule !== BUILDING_PRESENTATION_OWNERSHIP_RULE ||
+    document.coordinateSystem?.crs !== "EPSG:32649-local" ||
+    document.coordinateSystem?.origin?.crs !== "EPSG:32649" ||
+    document.coordinateSystem.origin.eastingM !== origin.eastingM ||
+    document.coordinateSystem.origin.northingM !== origin.northingM ||
+    document.canonicalFeatureCount !== presentation.canonicalFeatureCount ||
+    document.placementCount !== presentation.placementCount ||
+    document.tileReferenceRule !== "canonical-core-intersection-v1" ||
+    document.assetSelectionRule !== "kenney-complete-prefab-in-footprint-v2" ||
+    document.minimumUniformScaleM !== 0.02 ||
+    document.lowConfidenceScaleRule !==
+      "source-sliver-uniform-prefab-reduction-v1" ||
+    !Array.isArray(document.lowConfidenceScaleFeatureIds) ||
+    new Set(document.lowConfidenceScaleFeatureIds).size !==
+      document.lowConfidenceScaleFeatureIds.length ||
+    document.lowConfidenceScaleFeatureIds.some(
+      (featureId, index) =>
+        typeof featureId !== "string" ||
+        (index > 0 &&
+          document.lowConfidenceScaleFeatureIds[index - 1] >= featureId),
+    ) ||
+    !Array.isArray(document.assetCatalogueRegistryIds) ||
+    document.assetCatalogueRegistryIds.length !==
+      KENNEY_BUILDING_REGISTRY_IDS.length ||
+    document.assetCatalogueRegistryIds.some(
+      (registryId, index) => registryId !== KENNEY_BUILDING_REGISTRY_IDS[index],
+    ) ||
+    !Array.isArray(document.placements) ||
+    document.placements.length !== presentation.placementCount ||
+    document.placements.length > KENNEY_MAX_STREAMED_BUILDING_INSTANCES_PER_TILE
+  ) {
+    throw new Error("The building-presentation document is incompatible.");
+  }
+  const instanceIds = new Set();
+  const featureIds = new Set();
+  for (const placement of document.placements) {
+    if (
+      !placement ||
+      typeof placement !== "object" ||
+      Array.isArray(placement) ||
+      typeof placement.instanceId !== "string" ||
+      placement.instanceId.length < 1 ||
+      placement.instanceId.length > 512 ||
+      instanceIds.has(placement.instanceId) ||
+      typeof placement.assetId !== "string" ||
+      placement.assetId.length < 1 ||
+      placement.assetId.length > 192 ||
+      !KENNEY_BUILDING_ASSET_ID_SET.has(placement.assetId) ||
+      typeof placement.featureId !== "string" ||
+      placement.featureId.length < 1 ||
+      placement.featureId.length > 240 ||
+      placement.kind !== "building" ||
+      !placement.position ||
+      typeof placement.position !== "object" ||
+      Array.isArray(placement.position) ||
+      !Number.isFinite(placement.position.x) ||
+      !Number.isFinite(placement.position.y) ||
+      !Number.isFinite(placement.position.z) ||
+      Math.abs(placement.position.x) > 50_000 ||
+      Math.abs(placement.position.y) > 1_000 ||
+      Math.abs(placement.position.z) > 50_000 ||
+      !Number.isFinite(placement.yawRad) ||
+      Math.abs(placement.yawRad) > Math.PI * 2 + 1e-7 ||
+      !Number.isFinite(placement.uniformScale) ||
+      placement.uniformScale < 0.02 ||
+      placement.uniformScale > 12
+    ) {
+      throw new Error("A building-presentation placement is invalid.");
+    }
+    instanceIds.add(placement.instanceId);
+    featureIds.add(placement.featureId);
+  }
+  if (featureIds.size !== presentation.canonicalFeatureCount) {
+    throw new Error(
+      "The building-presentation document has incomplete canonical coverage.",
+    );
+  }
+  const lowConfidenceScaleFeatureIds = [
+    ...new Set(
+      document.placements
+        .filter(({ uniformScale }) => uniformScale < 0.35)
+        .map(({ featureId }) => featureId),
+    ),
+  ].sort();
+  if (
+    JSON.stringify(lowConfidenceScaleFeatureIds) !==
+    JSON.stringify(document.lowConfidenceScaleFeatureIds)
+  ) {
+    throw new Error(
+      "The building-presentation low-confidence scale report is invalid.",
+    );
+  }
+  return document;
+}
+
+/** Fetch, hash-check, parse, and structurally validate one tile sidecar. */
+export async function fetchVerifiedKenneyBuildingPresentation({
+  presentation: inputPresentation,
+  manifestUrl,
+  baseUrl = globalThis.location?.href,
+  releaseId,
+  tileId,
+  origin,
+  fetchImpl = globalThis.fetch,
+  cryptoImpl = globalThis.crypto,
+}) {
+  const presentation = validateBuildingPresentationReference(inputPresentation);
+  if (
+    typeof manifestUrl !== "string" ||
+    typeof baseUrl !== "string" ||
+    typeof releaseId !== "string" ||
+    typeof tileId !== "string" ||
+    origin?.crs !== "EPSG:32649" ||
+    !Number.isFinite(origin.eastingM) ||
+    !Number.isFinite(origin.northingM) ||
+    typeof fetchImpl !== "function" ||
+    typeof cryptoImpl?.subtle?.digest !== "function"
+  ) {
+    throw new Error("Verified building-presentation loading is unavailable.");
+  }
+  const url = buildingPresentationArtifactUrl(
+    presentation.artifact,
+    manifestUrl,
+    baseUrl,
+  );
+  const response = await fetchImpl(url, {
+    cache: "force-cache",
+    credentials: "same-origin",
+    redirect: "error",
+  });
+  if (!response?.ok) {
+    throw new Error(
+      `${presentation.artifact.id} returned ${response?.status || 0}.`,
+    );
+  }
+  if (
+    typeof response.url === "string" &&
+    response.url.length > 0 &&
+    response.url !== url
+  ) {
+    throw new Error(`${presentation.artifact.id} was redirected.`);
+  }
+  const bytes = await readExactCatalogueAssetResponse(
+    response,
+    presentation.artifact,
+  );
+  if (
+    `sha256:${await sha256Hex(bytes, cryptoImpl)}` !==
+    presentation.artifact.digest
+  ) {
+    throw new Error(`${presentation.artifact.id} failed its SHA-256 check.`);
+  }
+  let document;
+  try {
+    document = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    );
+  } catch {
+    throw new Error(`${presentation.artifact.id} is not valid UTF-8 JSON.`);
+  }
+  return validateBuildingPresentationDocument(document, {
+    presentation,
+    releaseId,
+    tileId,
+    origin,
+  });
+}
+
 /**
  * Build the only URL resolver Babylon may use while decoding a model. Each
  * admitted external PNG is replaced with an object URL backed by bytes that
@@ -557,11 +829,15 @@ function configureInstanceRoot(root, descriptor, presentationRoot) {
     descriptor.uniformScale,
   );
   if (presentationRoot) root.parent = presentationRoot;
+  const isPresentationOnlyMountain = descriptor.kind === "mountain-scenery";
   root.metadata = Object.freeze({
     vincityPresentation: "kenney-city-world",
     vincityPresentationKind: descriptor.kind,
     instanceId: descriptor.instanceId,
-    sourceFeatureId: descriptor.featureId,
+    sourceFeatureId: isPresentationOnlyMountain ? null : descriptor.featureId,
+    ...(isPresentationOnlyMountain
+      ? { presentationFeatureId: descriptor.featureId }
+      : {}),
     geographicTruth: false,
     collision: "none",
   });
@@ -758,6 +1034,7 @@ async function mapWithBoundedConcurrency(inputs, limit, worker) {
 export async function createBabylonKenneyCityKit({
   scene,
   semantic,
+  manifestUrl = null,
   baseUrl = globalThis.location?.href,
   fetchImpl = globalThis.fetch,
   cryptoImpl = globalThis.crypto,
@@ -767,6 +1044,17 @@ export async function createBabylonKenneyCityKit({
     fetchCatalogueAssetBytes({ descriptor, baseUrl, fetchImpl }),
   loadContainer = defaultContainerLoader,
   createLayout = createKenneyCityLayout,
+  fetchBuildingPresentation = (product) =>
+    fetchVerifiedKenneyBuildingPresentation({
+      presentation: product.buildingPresentation,
+      manifestUrl,
+      baseUrl,
+      releaseId: semantic.releaseId,
+      tileId: product.tileId,
+      origin: semantic.coordinateSystem.origin,
+      fetchImpl,
+      cryptoImpl,
+    }),
   createObjectUrl = (blob) => globalThis.URL.createObjectURL(blob),
   revokeObjectUrl = (url) => globalThis.URL.revokeObjectURL(url),
   loadSkyDome = defaultSkyLayerLoader,
@@ -781,6 +1069,7 @@ export async function createBabylonKenneyCityKit({
     typeof fetchAsset !== "function" ||
     typeof loadContainer !== "function" ||
     typeof createLayout !== "function" ||
+    typeof fetchBuildingPresentation !== "function" ||
     typeof createObjectUrl !== "function" ||
     typeof revokeObjectUrl !== "function" ||
     typeof loadSkyDome !== "function" ||
@@ -789,12 +1078,25 @@ export async function createBabylonKenneyCityKit({
     throw new Error("The Kenney city presentation ports are invalid.");
   }
 
+  const streamsCanonicalBuildings =
+    semantic.presentation?.canonicalBuildingShells ===
+    "replace-streamed-kenney-v1";
+  if (streamsCanonicalBuildings && typeof manifestUrl !== "string") {
+    throw new Error(
+      "Streamed Kenney building presentation requires a manifest URL.",
+    );
+  }
+
   const catalogue = validateRuntimeCatalogue(
     await loadCatalogue({ baseUrl }),
     baseUrl,
   );
   const assetBounds = layoutAssetBounds(catalogue);
-  const layout = createLayout({ features: semantic.features, assetBounds });
+  const layout = createLayout({
+    features: semantic.features,
+    assetBounds,
+    includeBuildingInstances: !streamsCanonicalBuildings,
+  });
   if (!Array.isArray(layout)) {
     throw new Error("The Kenney city layout is invalid.");
   }
@@ -802,17 +1104,28 @@ export async function createBabylonKenneyCityKit({
     instance,
     asset: resolveCatalogueAsset(catalogue, instance?.assetId),
   }));
-  const requiredModels = [
+  const streamedBuildingModels = streamsCanonicalBuildings
+    ? KENNEY_ALL_BUILDING_ASSET_IDS.filter(
+        (assetId) => assetBounds[assetId],
+      ).map((assetId) => resolveCatalogueAsset(catalogue, assetId))
+    : [];
+  const initialModels = [
     ...new Map(resolvedLayout.map(({ asset }) => [asset.id, asset])).values(),
   ].sort((left, right) => left.id.localeCompare(right.id, "en"));
   const requiredDependencies = [
-    ...new Set(requiredModels.flatMap(({ dependencies }) => dependencies)),
+    ...new Set(
+      [...initialModels, ...streamedBuildingModels].flatMap(
+        ({ dependencies }) => dependencies,
+      ),
+    ),
   ]
     .map((dependencyId) => catalogue.assetsById[dependencyId])
     .sort((left, right) => left.id.localeCompare(right.id, "en"));
   const natureInstanceCount = resolvedLayout.filter(({ asset }) =>
     asset.id.startsWith("nature:"),
   ).length;
+  const retainCanonicalBuildingShells =
+    semantic.presentation?.canonicalBuildingShells === "retain";
   const skyDescriptor =
     catalogue.assetsById[KENNEY_DAY_SKYBOX_ASSET_ID] ?? null;
   if (skyDescriptor && skyDescriptor.mediaType !== PNG_MEDIA_TYPE) {
@@ -822,13 +1135,17 @@ export async function createBabylonKenneyCityKit({
   const templateContainers = new Map();
   const dependencyObjectUrls = new Map();
   const ownedObjectUrls = new Set();
-  const roots = [];
+  const roots = new Set();
+  const streamedTileInstances = new Map();
+  const streamedBuildingInstances = new Map();
   const replacedProceduralMeshes = new Set();
   const overviewHiddenProceduralMeshes = new Set();
   let skyDome = null;
   let skyState = skyDescriptor ? "loading" : "unavailable";
   let presentationMode = "overview";
+  let buildingPresentationErrorCount = 0;
   let disposed = false;
+  let templateLoadBarrier = Promise.resolve();
 
   function cleanProceduralMeshes(meshes) {
     for (const mesh of meshes) {
@@ -860,7 +1177,10 @@ export async function createBabylonKenneyCityKit({
   function disposeLoaded() {
     disposeBestEffort(skyDome);
     skyDome = null;
-    for (const root of roots.splice(0)) disposeBestEffort(root);
+    for (const root of roots) disposeBestEffort(root);
+    roots.clear();
+    streamedTileInstances.clear();
+    streamedBuildingInstances.clear();
     for (const container of templateContainers.values()) {
       try {
         disposeContainer(container);
@@ -880,6 +1200,171 @@ export async function createBabylonKenneyCityKit({
       }
     }
     ownedObjectUrls.clear();
+  }
+
+  async function loadVerifiedTemplate(descriptor, bytes) {
+    if (disposed) {
+      throw new Error("The Kenney city presentation is disposed.");
+    }
+    const modelDependencies = new Map(
+      descriptor.dependencies.map((dependencyId) => {
+        const dependency = catalogue.assetsById[dependencyId];
+        return [dependency.url, dependencyObjectUrls.get(dependencyId)];
+      }),
+    );
+    const container = await loadContainer(bytes, scene, descriptor, {
+      modelUrl: descriptor.url,
+      dependencyObjectUrls: modelDependencies,
+      textureObjectUrl: modelDependencies.values().next().value ?? null,
+    });
+    if (
+      !container ||
+      typeof container.instantiateModelsToScene !== "function" ||
+      !Array.isArray(container.rootNodes) ||
+      container.rootNodes.length === 0
+    ) {
+      try {
+        disposeContainer(container);
+      } catch {
+        // The validation failure below remains authoritative.
+      }
+      throw new Error(`${descriptor.id} did not load as a reusable template.`);
+    }
+    if (disposed) {
+      disposeContainer(container);
+      throw new Error("The Kenney city presentation is disposed.");
+    }
+    templateContainers.set(descriptor.id, container);
+    disableTemplateShadows(container);
+    return container;
+  }
+
+  function ensureTemplates(descriptors) {
+    const requested = [
+      ...new Map(
+        descriptors.map((descriptor) => [descriptor.id, descriptor]),
+      ).values(),
+    ].sort((left, right) => left.id.localeCompare(right.id, "en"));
+    const batch = templateLoadBarrier.then(async () => {
+      if (disposed) {
+        throw new Error("The Kenney city presentation is disposed.");
+      }
+      const missing = requested.filter(({ id }) => !templateContainers.has(id));
+      const verified = await mapWithBoundedConcurrency(
+        missing,
+        MAX_CONCURRENT_TEMPLATE_LOADS,
+        async (descriptor) => ({
+          descriptor,
+          bytes: await verifyCatalogueAssetBytes(
+            await fetchAsset(descriptor),
+            descriptor,
+            cryptoImpl,
+          ),
+        }),
+      );
+      for (const { descriptor, bytes } of verified) {
+        await loadVerifiedTemplate(descriptor, bytes);
+      }
+    });
+    templateLoadBarrier = batch.then(
+      () => undefined,
+      () => undefined,
+    );
+    return batch;
+  }
+
+  function instantiateResolvedInstances(resolvedInstances, ownedRoots = []) {
+    for (const { instance, asset: descriptor } of resolvedInstances) {
+      const template = templateContainers.get(descriptor.id);
+      if (!template) {
+        throw new Error(`${descriptor.id} has no loaded Kenney template.`);
+      }
+      const instances = template.instantiateModelsToScene(
+        (sourceName) => `${instance.instanceId}:${sourceName}`,
+        false,
+        { doNotInstantiate: false },
+      );
+      if (
+        !Array.isArray(instances?.rootNodes) ||
+        instances.rootNodes.length < 1
+      ) {
+        throw new Error(`${instance.instanceId} could not be instantiated.`);
+      }
+      for (const root of instances.rootNodes) {
+        roots.add(root);
+        ownedRoots.push(root);
+        configureInstanceRoot(root, instance, presentationRoot);
+      }
+    }
+    return ownedRoots;
+  }
+
+  function disposeOwnedRoots(ownedRoots) {
+    for (const root of ownedRoots) {
+      roots.delete(root);
+      disposeBestEffort(root);
+    }
+    ownedRoots.length = 0;
+  }
+
+  function streamedPlacementSignature(placement) {
+    return JSON.stringify([
+      placement.assetId,
+      placement.featureId,
+      placement.position.x,
+      placement.position.y,
+      placement.position.z,
+      placement.yawRad,
+      placement.uniformScale,
+    ]);
+  }
+
+  function releaseStreamedInstanceIds(instanceIds) {
+    for (const instanceId of instanceIds) {
+      const entry = streamedBuildingInstances.get(instanceId);
+      if (!entry) continue;
+      entry.referenceCount -= 1;
+      if (entry.referenceCount > 0) continue;
+      streamedBuildingInstances.delete(instanceId);
+      disposeOwnedRoots(entry.roots);
+    }
+    instanceIds.length = 0;
+  }
+
+  function acquireStreamedPlacements(placements) {
+    const acquiredInstanceIds = [];
+    try {
+      for (const placement of placements) {
+        const signature = streamedPlacementSignature(placement);
+        const existing = streamedBuildingInstances.get(placement.instanceId);
+        if (existing) {
+          if (existing.signature !== signature) {
+            throw new Error(
+              `Conflicting streamed building placement ${placement.instanceId}.`,
+            );
+          }
+          existing.referenceCount += 1;
+          acquiredInstanceIds.push(placement.instanceId);
+          continue;
+        }
+        const descriptor = resolveCatalogueAsset(catalogue, placement.assetId);
+        const ownedRoots = [];
+        instantiateResolvedInstances(
+          [{ instance: placement, asset: descriptor }],
+          ownedRoots,
+        );
+        streamedBuildingInstances.set(placement.instanceId, {
+          referenceCount: 1,
+          roots: ownedRoots,
+          signature,
+        });
+        acquiredInstanceIds.push(placement.instanceId);
+      }
+      return acquiredInstanceIds;
+    } catch (caught) {
+      releaseStreamedInstanceIds(acquiredInstanceIds);
+      throw caught;
+    }
   }
 
   try {
@@ -944,48 +1429,7 @@ export async function createBabylonKenneyCityKit({
       skyState = "error";
     }
 
-    const verifiedModels = await mapWithBoundedConcurrency(
-      requiredModels,
-      MAX_CONCURRENT_TEMPLATE_LOADS,
-      async (descriptor) => ({
-        descriptor,
-        bytes: await verifyCatalogueAssetBytes(
-          await fetchAsset(descriptor),
-          descriptor,
-          cryptoImpl,
-        ),
-      }),
-    );
-    for (const { descriptor, bytes } of verifiedModels) {
-      const modelDependencies = new Map(
-        descriptor.dependencies.map((dependencyId) => {
-          const dependency = catalogue.assetsById[dependencyId];
-          return [dependency.url, dependencyObjectUrls.get(dependencyId)];
-        }),
-      );
-      const container = await loadContainer(bytes, scene, descriptor, {
-        modelUrl: descriptor.url,
-        dependencyObjectUrls: modelDependencies,
-        textureObjectUrl: modelDependencies.values().next().value ?? null,
-      });
-      if (
-        !container ||
-        typeof container.instantiateModelsToScene !== "function" ||
-        !Array.isArray(container.rootNodes) ||
-        container.rootNodes.length === 0
-      ) {
-        try {
-          disposeContainer(container);
-        } catch {
-          // The validation failure below remains authoritative.
-        }
-        throw new Error(
-          `${descriptor.id} did not load as a reusable template.`,
-        );
-      }
-      templateContainers.set(descriptor.id, container);
-      disableTemplateShadows(container);
-    }
+    await ensureTemplates(initialModels);
 
     const skyDomeResult = await skyDomeResultPromise;
     if (
@@ -998,24 +1442,7 @@ export async function createBabylonKenneyCityKit({
       skyState = "error";
     }
 
-    for (const { instance, asset: descriptor } of resolvedLayout) {
-      const template = templateContainers.get(descriptor.id);
-      const instances = template.instantiateModelsToScene(
-        (sourceName) => `${instance.instanceId}:${sourceName}`,
-        false,
-        { doNotInstantiate: false },
-      );
-      if (
-        !Array.isArray(instances?.rootNodes) ||
-        instances.rootNodes.length < 1
-      ) {
-        throw new Error(`${instance.instanceId} could not be instantiated.`);
-      }
-      for (const root of instances.rootNodes) {
-        roots.push(root);
-        configureInstanceRoot(root, instance, presentationRoot);
-      }
-    }
+    instantiateResolvedInstances(resolvedLayout);
     applyPresentationVisibility();
   } catch (caught) {
     disposeLoaded();
@@ -1027,7 +1454,17 @@ export async function createBabylonKenneyCityKit({
       schemaVersion: 1,
       state: disposed ? "disposed" : "ready",
       commit: KENNEY_CITY_KIT_COMMIT,
-      instanceCount: roots.length,
+      instanceCount: roots.size,
+      ...(streamsCanonicalBuildings
+        ? {
+            streamedBuildingInstanceCount: streamedBuildingInstances.size,
+            streamedBuildingFeatureCount: [
+              ...streamedTileInstances.values(),
+            ].reduce((count, entry) => count + entry.featureCount, 0),
+            buildingPresentationErrorCount,
+            buildingReplacementMode: "streamed-per-tile",
+          }
+        : {}),
       natureInstanceCount: disposed ? 0 : natureInstanceCount,
       skyState: disposed ? "disposed" : skyState,
       templateCount: templateContainers.size,
@@ -1038,7 +1475,7 @@ export async function createBabylonKenneyCityKit({
 
   return Object.freeze({
     getSnapshot: snapshot,
-    prepareRenderTile(container) {
+    prepareRenderTile(container, product = null) {
       if (disposed) {
         throw new Error("The Kenney city presentation is disposed.");
       }
@@ -1047,17 +1484,98 @@ export async function createBabylonKenneyCityKit({
       }
       cleanProceduralMeshes(replacedProceduralMeshes);
       cleanProceduralMeshes(overviewHiddenProceduralMeshes);
+      const tileReplacedMeshes = [];
+      const tileOverviewMeshes = [];
       for (const mesh of container.meshes) {
         mesh.receiveShadows = false;
         const materialName = mesh?.material?.name;
-        if (REPLACED_PROCEDURAL_MATERIALS.has(materialName)) {
-          replacedProceduralMeshes.add(mesh);
-          mesh.visibility = 0;
-        } else if (OVERVIEW_HIDDEN_PROCEDURAL_MATERIALS.has(materialName)) {
+        if (OVERVIEW_HIDDEN_PROCEDURAL_MATERIALS.has(materialName)) {
           overviewHiddenProceduralMeshes.add(mesh);
+          tileOverviewMeshes.push(mesh);
           mesh.visibility = presentationMode === "overview" ? 0 : 1;
         }
       }
+
+      const cleanupTrackedMeshes = () => {
+        for (const mesh of tileReplacedMeshes) {
+          replacedProceduralMeshes.delete(mesh);
+        }
+        for (const mesh of tileOverviewMeshes) {
+          overviewHiddenProceduralMeshes.delete(mesh);
+        }
+      };
+
+      if (!streamsCanonicalBuildings) {
+        for (const mesh of container.meshes) {
+          if (
+            !retainCanonicalBuildingShells &&
+            REPLACED_PROCEDURAL_MATERIALS.has(mesh?.material?.name)
+          ) {
+            replacedProceduralMeshes.add(mesh);
+            tileReplacedMeshes.push(mesh);
+            mesh.visibility = 0;
+          }
+        }
+        return cleanupTrackedMeshes;
+      }
+
+      return (async () => {
+        const tileInstanceIds = [];
+        try {
+          if (
+            !product ||
+            typeof product.residencyKey !== "string" ||
+            !product.buildingPresentation ||
+            streamedTileInstances.has(product.residencyKey)
+          ) {
+            throw new Error(
+              "A streamed render tile has no unique building-presentation reference.",
+            );
+          }
+          const document = await fetchBuildingPresentation(product);
+          await ensureTemplates(
+            [...new Set(document.placements.map(({ assetId }) => assetId))].map(
+              (assetId) => resolveCatalogueAsset(catalogue, assetId),
+            ),
+          );
+          tileInstanceIds.push(
+            ...acquireStreamedPlacements(document.placements),
+          );
+          streamedTileInstances.set(product.residencyKey, {
+            instanceIds: tileInstanceIds,
+            featureCount: document.canonicalFeatureCount,
+          });
+          for (const mesh of container.meshes) {
+            if (
+              REPLACED_PROCEDURAL_BUILDING_MATERIALS.has(mesh?.material?.name)
+            ) {
+              replacedProceduralMeshes.add(mesh);
+              tileReplacedMeshes.push(mesh);
+              mesh.visibility = 0;
+            }
+          }
+          applyPresentationVisibility();
+          let released = false;
+          return () => {
+            if (released) return;
+            released = true;
+            cleanupTrackedMeshes();
+            streamedTileInstances.delete(product.residencyKey);
+            releaseStreamedInstanceIds(tileInstanceIds);
+          };
+        } catch (caught) {
+          buildingPresentationErrorCount += 1;
+          releaseStreamedInstanceIds(tileInstanceIds);
+          // Canonical shell meshes remain visible as an atomic, source-backed
+          // fallback for this tile. Cosmetic art failure must not remove city
+          // geometry or make movement/collision disagree with the renderer.
+          console.error(
+            "Vincity retained canonical building shells for one render tile.",
+            normalizedError(caught),
+          );
+          return cleanupTrackedMeshes;
+        }
+      })();
     },
     setMode(mode) {
       if (!["overview", "street"].includes(mode)) {

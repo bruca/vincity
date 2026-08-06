@@ -15,13 +15,46 @@ const expansionJobPath = path.resolve(
   __dirname,
   "../data/world/nha-trang-core-v2/jobs/downtown-northwest-preview.json",
 );
+const corridorJobPath = path.resolve(
+  __dirname,
+  "../data/world/nha-trang-downtown-v3/jobs/downtown-corridor-preview.json",
+);
 
 function fixtureJob() {
   return JSON.parse(fs.readFileSync(jobPath, "utf8"));
 }
 
 test("world data registry passes provenance validation", () => {
-  assert.equal(validateAll(), 2);
+  assert.equal(validateAll(), 3);
+});
+
+test("downtown corridor stays bound to dated Geofabrik and Overture sources", () => {
+  const job = JSON.parse(fs.readFileSync(corridorJobPath, "utf8"));
+  const source = validateBuildJobSource(job);
+  const registry = JSON.parse(
+    fs.readFileSync(
+      path.join(path.dirname(corridorJobPath), "..", "DATA_SOURCES.json"),
+      "utf8",
+    ),
+  );
+  const buildingSource = registry.sources.find(
+    ({ sourceId }) => sourceId === "overture-buildings",
+  );
+
+  assert.equal(job.schemaVersion, 3);
+  assert.equal(job.tileSizeM, 512);
+  assert.deepEqual(job.bounds, [109.179, 12.193, 109.22, 12.263]);
+  assert.equal(source.artifact.bytes, 6749086);
+  assert.equal(
+    source.artifact.sha256,
+    "9bad00ef393d57570aad173dfb5c6d519e1669b7671c21e6dbb166d12e515ed5",
+  );
+  assert.equal(buildingSource.datasetRelease, "2026-07-22.0");
+  assert.equal(buildingSource.artifact.bytes, 2158801);
+  assert.equal(
+    buildingSource.artifact.sha256,
+    "0aeb3439d0e2cc75ff1803c1e4b49133144c67dd343219f874130293fd1d891d",
+  );
 });
 
 test("world build jobs resolve to one approved source registry record", () => {

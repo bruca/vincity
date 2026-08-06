@@ -10,8 +10,13 @@ const IDENTIFIER_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const SHA256_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const CATALOG_KIND = "world-render-product-catalog";
 const SELECTION_KIND = "world-render-product-selection";
-const SUPPORTED_INDEX_SCHEMAS = new Set([1, 2]);
+const SUPPORTED_INDEX_SCHEMAS = new Set([1, 2, 3]);
 const RESIDENCY_STATES = new Set(["loading", "resident"]);
+const BUILDING_PRESENTATION_MEDIA_TYPE =
+  "application/vnd.vincity.building-presentation+json";
+const BUILDING_PRESENTATION_KIND = "canonical-building-presentation-input";
+const BUILDING_PRESENTATION_OWNERSHIP_RULE =
+  "geometry-vertex-mean-half-open-tile-v1";
 
 const DEFAULT_MAX_PRODUCTS = 24;
 const DEFAULT_MAX_DECODED_BYTES = 64 * 1024 * 1024;
@@ -42,7 +47,8 @@ const DEFAULT_MAX_GPU_BYTES = 256 * 1024 * 1024;
  *   artifact: {id: string, mediaType: string, digest: string, bytes: number, url: string},
  *   localOrigin: CanonicalPoint & {elevationM: number},
  *   estimatedDecodedBytes: number,
- *   estimatedGpuBytes: number
+ *   estimatedGpuBytes: number,
+ *   buildingPresentation?: {productKind: string, artifactId: string, artifact: {id: string, mediaType: string, digest: string, bytes: number, url: string}, canonicalFeatureCount: number, placementCount: number, ownershipRule: string}
  * }} WorldRenderProduct
  *
  * @typedef {{
@@ -232,6 +238,52 @@ function positiveEstimate(value, label) {
   return value;
 }
 
+function buildingPresentationDescriptor(
+  input,
+  artifactById,
+  tileId,
+  schemaVersion,
+) {
+  if (input === undefined) {
+    return null;
+  }
+  if (
+    schemaVersion !== 3 ||
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    input.productKind !== BUILDING_PRESENTATION_KIND ||
+    !validIdentifier(input.artifactId) ||
+    !Number.isSafeInteger(input.canonicalFeatureCount) ||
+    input.canonicalFeatureCount < 0 ||
+    input.canonicalFeatureCount > 4_096 ||
+    !Number.isSafeInteger(input.placementCount) ||
+    input.placementCount < input.canonicalFeatureCount ||
+    input.placementCount > 4_096 ||
+    input.ownershipRule !== BUILDING_PRESENTATION_OWNERSHIP_RULE
+  ) {
+    fail(
+      "invalid_world_product_reference",
+      `Tile ${tileId} contains an invalid building-presentation reference.`,
+    );
+  }
+  const artifact = artifactById.get(input.artifactId);
+  if (!artifact || artifact.mediaType !== BUILDING_PRESENTATION_MEDIA_TYPE) {
+    fail(
+      "invalid_world_product_reference",
+      `Tile ${tileId} references a missing building-presentation artifact.`,
+    );
+  }
+  return {
+    productKind: input.productKind,
+    artifactId: input.artifactId,
+    artifact,
+    canonicalFeatureCount: input.canonicalFeatureCount,
+    placementCount: input.placementCount,
+    ownershipRule: input.ownershipRule,
+  };
+}
+
 /**
  * Returns the stable runtime key for one tile-scoped product. Product keys may
  * repeat between tiles; the tile ID is therefore part of cache identity.
@@ -383,6 +435,12 @@ export function createWorldProductCatalog(input) {
         );
       }
       tileProductKeys.add(sourceProduct.productKey);
+      const buildingPresentation = buildingPresentationDescriptor(
+        sourceProduct.buildingPresentation,
+        artifactById,
+        sourceTile.id,
+        tileIndex.schemaVersion,
+      );
       const product = {
         residencyKey: worldTileProductResidencyKey(
           sourceTile.id,
@@ -407,6 +465,7 @@ export function createWorldProductCatalog(input) {
           sourceProduct.estimatedGpuBytes,
           `${sourceTile.id}/${sourceProduct.productKey} GPU bytes`,
         ),
+        ...(buildingPresentation ? { buildingPresentation } : {}),
       };
       products.push(product);
       return product;

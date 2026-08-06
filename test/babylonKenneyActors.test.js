@@ -64,11 +64,11 @@ function animation(name, starts) {
   };
 }
 
-test("verified Kenney character, drivable car, and traffic share the compact world", async (t) => {
+test("verified Kenney character, pickable drivable car, and traffic share the compact world", async (t) => {
   const fixture = await sceneFixture();
   t.after(() => fixture.dispose());
   const { MeshBuilder } = await import("@babylonjs/core/Meshes/meshBuilder.js");
-  const { createBabylonVehicleVisualFactory } =
+  const { createBabylonVehicleAnchorFactory } =
     await import("../src/client/babylonVehicleVisuals.mjs");
   const { createBabylonKenneyActors } =
     await import("../src/client/babylonKenneyActors.mjs");
@@ -76,27 +76,21 @@ test("verified Kenney character, drivable car, and traffic share the compact wor
   const starts = [];
   const revoked = [];
   let objectUrlSequence = 0;
-  const vehicleFactory = createBabylonVehicleVisualFactory(fixture.scene, {
+  const vehicleFactory = createBabylonVehicleAnchorFactory(fixture.scene, {
     presentationRoot: fixture.presentationRoot,
   });
   const drivableCar = vehicleFactory.create({
     vehicleId: "drivable-car",
     kind: "compact-car",
   });
-  const generatedCarMeshes = drivableCar.root
-    .getChildMeshes()
-    .filter(
-      ({ metadata }) =>
-        !metadata?.vincityInteractionMarker &&
-        !metadata?.vincityVehiclePickProxy,
-    );
+  assert.deepEqual(drivableCar.root.getChildMeshes(), []);
   t.after(() => vehicleFactory.dispose());
 
   const actors = await createBabylonKenneyActors({
     scene: fixture.scene,
     baseUrl: "https://vincity.test/",
     presentationRoot: fixture.presentationRoot,
-    drivableCarVisual: drivableCar,
+    drivableCarAnchor: drivableCar,
     trafficRoutes: [
       {
         id: "ambient-car-01",
@@ -132,7 +126,7 @@ test("verified Kenney character, drivable car, and traffic share the compact wor
     playerCount: 1,
     companionCount: 0,
     trafficCount: 1,
-    drivableCarReplaced: true,
+    drivableCarAssetBacked: true,
   });
   assert.equal(
     actors.getRoot("local-player-character").parent,
@@ -142,8 +136,20 @@ test("verified Kenney character, drivable car, and traffic share the compact wor
     actors.getRoot("local-drivable-car-model").parent,
     drivableCar.root,
   );
+  const assetCarMeshes = actors
+    .getRoot("local-drivable-car-model")
+    .getChildMeshes();
+  assert.ok(assetCarMeshes.length > 0);
   assert.equal(
-    generatedCarMeshes.every(({ visibility }) => visibility === 0),
+    assetCarMeshes.every(({ isPickable }) => isPickable),
+    true,
+  );
+  assert.equal(
+    assetCarMeshes.every(
+      ({ metadata }) =>
+        metadata?.vincityVehiclePickProxy?.vehicleId === "drivable-car" &&
+        metadata.vincityVehiclePickProxy.source === "registered-asset-mesh",
+    ),
     true,
   );
 
@@ -277,4 +283,39 @@ test("actor updates reject malformed or unsupported cosmetic poses", async (t) =
       }),
     /update is invalid/,
   );
+});
+
+test("a rejected actor asset never creates fallback vehicle meshes", async (t) => {
+  const fixture = await sceneFixture();
+  t.after(() => fixture.dispose());
+  const { createBabylonVehicleAnchorFactory } =
+    await import("../src/client/babylonVehicleVisuals.mjs");
+  const { createBabylonKenneyActors } =
+    await import("../src/client/babylonKenneyActors.mjs");
+  const vehicleFactory = createBabylonVehicleAnchorFactory(fixture.scene, {
+    presentationRoot: fixture.presentationRoot,
+  });
+  t.after(() => vehicleFactory.dispose());
+  const carAnchor = vehicleFactory.create({
+    vehicleId: "rejected-car",
+    kind: "compact-car",
+  });
+
+  await assert.rejects(
+    createBabylonKenneyActors({
+      scene: fixture.scene,
+      baseUrl: "https://vincity.test/",
+      presentationRoot: fixture.presentationRoot,
+      drivableCarAnchor: carAnchor,
+      trafficRoutes: [],
+      cryptoImpl: webcrypto,
+      loadCatalogue: async () => catalogue(),
+      fetchAsset: async () => Buffer.from("wrong bytes"),
+      createObjectUrl: () => "blob:must-not-survive",
+      revokeObjectUrl: () => {},
+    }),
+    /integrity check/,
+  );
+  assert.equal(vehicleFactory.generatedMeshCount, 0);
+  assert.deepEqual(carAnchor.root.getChildMeshes(), []);
 });

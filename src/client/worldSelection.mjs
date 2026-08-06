@@ -9,9 +9,9 @@ const CURATOR_REVIEW_MODE = "curator-review";
  */
 export const CURRENT_WORLD_SELECTION = Object.freeze({
   key: "nha-trang",
-  releaseId: "nha-trang-core-v2",
-  packId: "nha-trang-downtown-northwest-preview",
-  manifestUrl: "./worlds/nha-trang-downtown-northwest-preview/manifest.json",
+  releaseId: "nha-trang-downtown-v3",
+  packId: "nha-trang-downtown-corridor-preview",
+  manifestUrl: "./worlds/nha-trang-downtown-corridor-preview/manifest.json",
 });
 
 export function isCuratorReviewMode(mode) {

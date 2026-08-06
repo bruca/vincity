@@ -44,7 +44,7 @@ A release ID never points to different bytes. Corrections produce a new ID and a
 
 Durable state for one realm using exactly one compatible world release. It contains players, virtual claims, buildings, construction, inventories, ledgers, vehicle ownership, and last safe checkpoints. A realm has `kind: "solo" | "shared"`.
 
-The foundation stores its small version-3 Solo instance in a bounded `localStorage` record. Version 3 is bound to `nha-trang-core-v2` and retains the bounded fleet checkpoint with transports identified as `walking`, `scooter`, `car`, or `bus`. A deterministic retired-release migration preserves only the compatible camera mode; it clears v1 positions, vehicle state, and parcel claims, then respawns on foot from the v2 release. Offline-pack metadata is already isolated in a small IndexedDB store while pack bytes live in Cache Storage. The Solo instance itself moves to IndexedDB when it adds journals, larger snapshots, recovery/export records, or imported content. Shared instances are authoritative in server storage. Realm IDs and assets never imply real land ownership.
+The foundation stores its small version-4 Solo instance in a bounded `localStorage` record. Version 4 is bound to planned release `nha-trang-downtown-v3` and retains the bounded fleet checkpoint with transports identified as `walking`, `scooter`, `car`, or `bus`. A deterministic retired-release migration recognizes v1 schema versions 1/2 and v2 schema version 3, preserves only the compatible overview/street camera mode, clears release-bound positions, checkpoints, vehicle state, and parcel claims, then respawns on foot from the v3 release. The persistence envelope remains version 1. Offline-pack metadata is isolated in a small IndexedDB store while successfully installed pack bytes live in Cache Storage. The Solo instance itself moves to IndexedDB when it adds journals, larger snapshots, recovery/export records, or imported content. Shared instances are authoritative in server storage. Realm IDs and assets never imply real land ownership.
 
 ### `ZoneSession`
 
@@ -121,14 +121,16 @@ The foundation now loads a locally generated Babylon.js preview pack. The prior 
 
 ### Street adapter
 
-`createBabylonWorld` currently owns the Babylon engine, overview and street cameras, scene, lighting, simplified walking/fleet collision, local-origin rebase, input mapping, and render loop. It loads semantic, collision, navigation, and tile-index artifacts through release-manifest URLs, then passes renderer-neutral tile selections to a Babylon asset-container adapter. That adapter verifies each GLB before decoding, bounds concurrent loads and residency, positions tile-anchor-local roots in the release frame, retains prior geometry across failed replacements, and disposes evicted containers. Building selection resolves a stable semantic building ID, draws a non-pickable outline, and sends only a source-aware descriptor to the DOM information view. Interactive place labels preserve their displayed occupancy-observation ID while resolving the host building through source-linked `placeAnchors`. Selection never recolours aggregate canonical geometry or changes collision and semantics. Collision and navigation remain whole-pack preview documents behind the existing gameplay sessions.
+`createBabylonWorld` currently owns the Babylon engine, overview and street cameras, scene, lighting, simplified walking/fleet collision, local-origin rebase, input mapping, and render loop. It loads semantic, collision, navigation, and tile-index artifacts through release-manifest URLs, then passes renderer-neutral tile selections to a Babylon asset-container adapter. That adapter verifies each GLB before decoding, bounds concurrent loads and residency, positions tile-anchor-local roots in the release frame, retains prior geometry across failed replacements, and disposes evicted containers. Normal v3 play does not expose building selection or a building-information drawer; ordinary picks remain movement/camera input and place labels are non-interactive observations. The separately packaged curator-review adapter retains stable-ID inspection and non-pickable overlays only for its exact v2 world. Collision and navigation remain whole-pack preview documents behind the existing gameplay sessions.
 
 The compact Kenney adapter also verifies one registered same-origin CC0
-equirectangular daylight texture before decoding it into a background layer
-shared by both cameras. The layer remains outside Babylon's 3D depth buffer so
-it cannot hide playable city meshes. Sky verification or decode failure
-degrades to the existing clear colour without changing world loading, lighting
-authority, movement, collision, or semantic state.
+equirectangular daylight texture before decoding it into a Street 3D
+background layer. Top-down uses the clear-colour field outside the miniature
+terrain, so the panorama's lower hemisphere cannot appear beneath the city.
+The layer remains outside Babylon's 3D depth buffer so it cannot hide playable
+city meshes. Sky verification or decode failure degrades to the existing clear
+colour without changing world loading, lighting authority, movement,
+collision, or semantic state.
 
 In overview mode, a pure camera-distance LOD rule drives one Babylon
 presentation root shared by streamed road geometry, Kenney buildings and
@@ -148,11 +150,11 @@ The local fleet is split across inward-facing boundaries:
 - `src/game/vehicleFleet.mjs` owns immutable scooter, car, and bus profiles, occupancy, nearest-entry decisions, stop-before-exit rules, and generic replayable vehicle events. It applies each profile through the existing deterministic fixed-step kinematic kernel; Babylon, DOM, storage, roads, and network objects do not enter the pure rules.
 - The world builder chooses stable procedural fleet spawns from access-aware road segments using a versioned rule. Each spawn records its vehicle kind, road reference, confidence, and rule ID. This is gameplay placement derived from the release road graph, not a sourced fact about where a real vehicle is parked.
 - `src/client/worldVehicleFleet.mjs` converts release-local coordinates to canonical UTM, normalizes headings, rejects incompatible checkpoints, validates a kind-specific minimum road width, and applies the preview's simplified collision/road-corridor checks before accepting a movement result.
-- The Babylon vehicle factory owns bounded generated mock visuals for a scooter, compact car, and city bus. Visual kind, colour, camera height, meshes, and interaction markers are presentation only and never determine gameplay state.
+- The Babylon vehicle adapter owns zero-mesh pose anchors for the logical scooter, compact car, and city bus. Only exact registered asset bytes may attach renderable meshes to those anchors; a missing or rejected asset fails closed without procedural vehicle geometry. The verified Kenney sedan currently attaches to the car anchor and its own meshes provide the optional click target. Camera height and presentation remain separate from gameplay state.
 
 The current client checks a circular vehicle radius at the proposed pose against whole-pack building footprints and a centerline road corridor. It does not yet provide swept oriented vehicle bodies, lane direction, turn restrictions, vehicle-to-vehicle traffic simulation, or a lane-level route graph. The bus therefore has a conservative wider-road minimum, but this is not proof of a valid transit route.
 
-This fleet session and its version-3 save are Solo Realm authority only. They do not purchase or confer ownership of a vehicle, create a transit service, or authorize a Shared Realm position. A future `zone-server` must own shared occupancy and motion from player inputs, while durable purchases and ownership remain `core-api` commands.
+This fleet session and its version-4 save are Solo Realm authority only. They do not purchase or confer ownership of a vehicle, create a transit service, or authorize a Shared Realm position. A future `zone-server` must own shared occupancy and motion from player inputs, while durable purchases and ownership remain `core-api` commands.
 
 ### Transition
 
@@ -171,9 +173,37 @@ Target published releases contain:
 
 Tiles include a processing buffer before clipping so roads and sidewalks join. The manifest sets asset and memory budgets. A client loads near detail, prefetches one ring, and evicts least-recently-used unpinned tiles.
 
-The current builder implements a bounded render-first step toward that target. Its deterministic `world-tile-index` covers canonical EPSG:32649 features and the access-aware road-centerline graph. Fixed 128 m cells record stable core and processing-buffer membership, neighbor/seam references, three LOD descriptors, and cross-boundary pedestrian portal metadata. It binds one independently content-addressed `street-lod0` GLB per cell. Finished procedural triangles are clipped to the global tile core, assigned with half-open boundary ownership, rebased to a tile-centre UTM anchor, and checked by matching physical seam signatures.
+The current v3 builder implements a bounded render-first step toward that target. Its deterministic schema-3 `world-tile-index` covers canonical EPSG:32649 features and the access-aware road-centerline graph in 512 m cells. The planned corridor contains 114 populated cells with stable core membership, neighbor/seam references, three LOD descriptors, and cross-boundary pedestrian portal metadata. It binds one independently content-addressed `street-lod0` GLB per populated cell. Finished procedural triangles are routed through a spatial tile-candidate index, clipped to the global tile core, assigned with half-open boundary ownership, rebased to a tile-centre UTM anchor, and checked by matching physical seam signatures. The current deterministic build reports zero physical seam-signature or bounds failures.
 
-The runtime selects view-intersecting tiles for close overview and the containing tile plus one neighbor ring for street mode. Startup awaits only one three-tile concurrent batch nearest the initial composition and compiles and renders the first complete city frame behind the explicit loading presentation. The remaining view selection is then scheduled without blocking interaction. It never draws the compatibility whole-pack GLB together with tiled geometry. This remains a transitional render-only implementation: there is no block/overview render LOD, KTX2 sharing, independently generated collision/navigation chunk, true navmesh, lane graph, or proof of walkable physics continuity. Whole-pack collision and navigation keep movement fail-safe until their query boundaries can accept verified per-decision snapshots.
+The v3 recipe deliberately emits no compatibility or monolithic `render-glb`.
+The manifest contains 114 streamed render GLBs, 114 immutable per-tile building
+presentation sidecars, and seven semantic/collision/navigation/index/report/
+provenance products. The sidecars contain 30,806 unique fitted Kenney
+placements covering all 30,307 canonical buildings and 32,625 tile references;
+they never replace canonical geometry or collision. The render set is
+81,817,908 bytes (about 81.8 MB), the sidecars total 10,669,352 bytes (about
+10.7 MB), and all 235 artifact descriptors total 108,065,727 bytes before the
+manifest. The runtime selects view-intersecting tiles for close overview and
+the containing tile plus one neighbor ring for street mode. Startup awaits
+exactly one render tile: the nearest complete center tile and its building
+sidecar. It then compiles and renders the first complete tile-backed city frame
+behind the explicit loading presentation. The remaining view selection is
+scheduled without blocking interaction through the three-request streaming
+pool.
+
+The tile streamer verifies each referenced sidecar by size, SHA-256, release,
+tile, origin, registry IDs, allowed asset IDs, transform bounds, and declared
+counts before instantiation. Boundary references share one instance through a
+stable-ID reference count. A tile hides its procedural building materials only
+after its complete admitted placement set succeeds. The presentation adapter
+requests, verifies, and parses a building model template on its first resident
+sidecar reference, then reuses the cached template; a serialized deduplicating
+barrier prevents overlapping sidecar preparations from loading the same model
+twice. Sidecar fetch, validation, template, or instantiation failure retains
+the verified canonical shells. Tile cleanup releases presentation references
+before disposing the GLB container.
+
+This remains transitional: only `street-lod0` is generated; there is no generated block/overview LOD, shared KTX2 texture set, independently generated collision/navigation chunk, true navmesh, lane graph, or proof of walkable physics continuity. The semantic browser document samples 4,096 nearest buildings, while render generation, conservative collision, and the build-time presentation sidecars retain complete 30,307-building coverage. Collision and navigation remain whole-pack fail-safe documents until their query boundaries can accept verified per-decision tiled snapshots. The geometry graph and presentation fitter are still built in memory before tile publication, so independent tile-local source generation remains future work. The v2 curator-review pack keeps its separately pinned 128 m products and inspection contract; none of those bytes are relabelled as v3.
 
 ## 8. AI World Foundry
 
@@ -258,7 +288,9 @@ The domain has several logical contexts but only three initial backend workloads
 
 A batch/CI job owning source verification, reprojection, normalization, inference rules, topology, optional Foundry candidate orchestration, approval records, tile generation, asset optimization, quality reports, manifests, and release publication. It may use specialist geospatial executables and reviewed generator adapters behind pinned, recorded tooling. It cannot mutate an existing published release.
 
-The implemented first slice is a one-shot Node.js worker with a local filesystem object-store adapter. It verifies the pinned v2 source snapshot; generates a compatibility whole-pack GLB, independent core-clipped `street-lod0` GLBs, semantic, whole-pack collision, connected road-graph navigation, deterministic walking and scooter/car/bus fleet spawns, tile/portal index, and quality documents; validates every GLB; writes an immutable manifest copy; updates only the selected local build-variant pointer; reports structured status; and exits. Base and development variants use disjoint generated public roots, but both expose only the exact `nha-trang-core-v2` manifest closure. Query values cannot reactivate the retired v1 browser world. Acquisition is a separate finite worker step: bounded Overpass JSON remains a pilot fixture, production expansion targets pinned Geofabrik extracts, and a pinned Overture bbox comparison may enrich building coverage after conflict review. Release builds have no network access. The preview tile partitioner operates on one complete in-memory mesh and repeats embedded textures, so incremental generation, shared KTX2 textures, collision/navigation tiling, navmesh generation, and coarse generated mesh LODs remain later worker work.
+The implemented city-scale slice is a one-shot Node.js worker with a local filesystem object-store adapter. It verifies the exact v3 Geofabrik-derived OSM snapshot and normalized Overture Buildings artifact, projects the bounded corridor, creates one in-memory deterministic geometry graph, routes triangles only to candidate 512 m cells, and emits 114 independently content-addressed `street-lod0` GLBs. It also emits a bounded semantic sample, conservative whole-pack collision grid, connected road-graph navigation, deterministic walking and scooter/car/bus spawns, a runtime tile index, provenance, attribution, and quality documents. It validates every GLB, writes an immutable manifest copy, updates only the selected local build-variant pointer, reports structured status, and exits. The v3 recipe has `wholePackGlb: false`; no monolithic model is generated or catalogued.
+
+Normal base and development builds use disjoint generated public roots but expose only `nha-trang-downtown-v3` / `nha-trang-downtown-corridor-preview`, with no candidate visual bytes. URL values cannot reactivate v1 or select v2. The separately packaged curator-review command remains pinned to the exact `nha-trang-core-v2` job and does not redefine the normal world. Acquisition is a separate finite step: the registered OSM input derives from dated Geofabrik `vietnam-260804.osm.pbf`, and building infill derives from Overture release `2026-07-22.0`. Release builds have no network access. The PBF importer now admits 10 complete outer-only multipolygon relations, including Chợ Đầm, but excludes 15 relations whose inner rings or incomplete outer geometry are unsupported. Most heights remain explicit inference defaults, embedded PNG textures repeat by GLB, collision/navigation are not tiled, and coarse generated mesh LODs remain later worker work.
 
 ### `core-api`
 
@@ -298,7 +330,7 @@ A solo journal uses the same command/event schemas where practical, but its auth
 
 This is intentional realm isolation, not an eventual-consistency bug.
 
-The current explicit offline-pack flow is separate from Solo Realm authority. A player requests the downtown pack, the installer resolves only unique same-origin artifact URLs inside the selected pack, enforces count/size limits, downloads and verifies the playable runtime closure in bounded sixteen-file batches, verifies declared byte sizes and SHA-256 digests, and writes to a versioned Cache Storage namespace. When streamed render tiles are present, this runtime closure deliberately excludes the tooling-only whole-world `render-glb` duplicate that the paired browser never draws; the manifest and every streamed tile remain verified. Installation metadata is committed to IndexedDB only after all runtime artifacts pass; a failed install deletes its partial cache, and the service worker can satisfy subsequent world requests from the verified cache. This does not yet provide Solo Realm journaling, save export/import, or incomplete-save migration recovery.
+The explicit offline-pack flow is separate from Solo Realm authority. Its generic installer resolves only unique same-origin artifact URLs inside the selected pack, enforces a 512-artifact and 64 MiB declared-byte limit before download, verifies files in bounded sixteen-file batches, and commits metadata only after all bytes and SHA-256 digests pass. The v3 render GLBs alone total 81,817,908 bytes and the complete catalogue is larger, so the current installer rejects the full corridor before downloading it. V3 therefore runs as an online streamed static world with normal HTTP/service-worker caching, but complete offline exploration is not supported. A future regional pack or reviewed budget/format change must receive its own manifest, tests, and storage/performance evidence. This does not affect the bounded schema-4 `localStorage` Solo fallback, and it does not yet provide Solo journaling, save export/import, or incomplete-save migration recovery.
 
 ## 12. Realtime model
 

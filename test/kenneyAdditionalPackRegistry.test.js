@@ -86,7 +86,7 @@ const PACKS = Object.freeze([
     archiveBytes: 10_537_521,
     archiveSha256:
       "fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d",
-    modelCount: 2,
+    modelCount: 10,
     textureCount: 0,
   }),
   Object.freeze({
@@ -494,8 +494,8 @@ test("the admitted subsets stay small, purposeful, and non-authoritative", () =>
   const allModels = allAssets.filter(
     ({ mediaType }) => mediaType === "model/gltf-binary",
   );
-  assert.equal(allModels.length, 44);
-  assert.equal(allAssets.length, 62);
+  assert.equal(allModels.length, 52);
+  assert.equal(allAssets.length, 70);
   assert.ok(
     allAssets.reduce((total, { bytes }) => total + bytes, 0) < 4_100_000,
   );
@@ -519,6 +519,94 @@ test("the admitted subsets stay small, purposeful, and non-authoritative", () =>
       bounds,
     })),
     [
+      {
+        id: "platform-beach",
+        semanticCategory: "source-bound-beach-platform-accent",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.445000023, -0.05, -0.3539196],
+          max: [0.4481971, 0.0324999958, 0.369999975],
+        },
+      },
+      {
+        id: "rock-large-a",
+        semanticCategory: "source-bound-coastal-rock-accent-a",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.392453343, -0.050000000000000294, -0.5077307],
+          max: [0.392453343, 0.20977596600000004, 0.5077307],
+        },
+      },
+      {
+        id: "rock-large-b",
+        semanticCategory: "source-bound-coastal-rock-accent-b",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.383357555, -0.05000000000000059, -0.5077307],
+          max: [0.383357555, 0.38025400000000004, 0.5077307],
+        },
+      },
+      {
+        id: "cliff-block-slope-rock",
+        semanticCategory: "presentation-only-mountain-cliff-slope",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.599999964, -0.050000005021570273, -0.5],
+          max: [0.6, 0.95, 0.5],
+        },
+      },
+      {
+        id: "cliff-large-rock",
+        semanticCategory: "presentation-only-mountain-cliff-large",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.5, -0.05, 0.0814999938],
+          max: [0.5, 0.95, 0.5],
+        },
+      },
+      {
+        id: "cliff-top-rock",
+        semanticCategory: "presentation-only-mountain-cliff-top",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.5, -0.05000000000000018, 0.231499985],
+          max: [0.5, 0.95, 0.5],
+        },
+      },
+      {
+        id: "rock-tall-a",
+        semanticCategory: "presentation-only-mountain-rock-tall-a",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.491534442, -0.05, -0.3416054],
+          max: [0.491534442, 0.9459259, 0.3416054],
+        },
+      },
+      {
+        id: "rock-tall-b",
+        semanticCategory: "presentation-only-mountain-rock-tall-b",
+        dependencies: [],
+        bounds: {
+          coordinateSpace: "model-local",
+          units: "upstream-model-unit",
+          min: [-0.382394224, -0.050000000000000544, -0.3850187],
+          max: [0.382394224, 0.8337796, 0.3850187],
+        },
+      },
       {
         id: "tree-palm-short",
         semanticCategory: "coastal-palm-short",

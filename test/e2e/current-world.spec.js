@@ -2,7 +2,7 @@ const { test, expect } = require("@playwright/test");
 
 test.use({ serviceWorkers: "block" });
 
-test("the browser opens only v2 and migrates a retired Solo save", async ({
+test("the browser opens only v3 and migrates a retired Solo save", async ({
   page,
 }) => {
   test.slow();
@@ -48,24 +48,24 @@ test("the browser opens only v2 and migrates a retired Solo save", async ({
   });
   await expect(world).toHaveAttribute(
     "data-world-release-id",
-    "nha-trang-core-v2",
+    "nha-trang-downtown-v3",
   );
   await expect(world).toHaveAttribute(
     "data-world-pack-id",
-    "nha-trang-downtown-northwest-preview",
+    "nha-trang-downtown-corridor-preview",
   );
   await expect(world).toHaveAttribute("data-world-selection", "nha-trang");
   await expect(world).toHaveAttribute("data-world-persistence", "realm-save");
   await expect(page.locator("#development-world-selector")).toHaveCount(0);
   await expect(page.locator("#status")).toContainText(
-    "Nha Trang v2 miniature city ready",
+    "Nha Trang v3 downtown corridor ready: 30307 buildings",
   );
 
   const migrated = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("vincity.solo-realm.save.v1")),
   );
-  expect(migrated.state.schemaVersion).toBe(3);
-  expect(migrated.state.worldReleaseId).toBe("nha-trang-core-v2");
+  expect(migrated.state.schemaVersion).toBe(4);
+  expect(migrated.state.worldReleaseId).toBe("nha-trang-downtown-v3");
   expect(migrated.state.claimedParcelIds).toEqual([]);
   expect(migrated.state.player.checkpoint).toMatchObject({
     crs: "EPSG:32649",
@@ -74,6 +74,32 @@ test("the browser opens only v2 and migrates a retired Solo save", async ({
   expect(migrated.state.player.transport).toBe("walking");
   const canvas = page.locator("#world-canvas");
   await expect(canvas).toHaveAttribute("data-kenney-city-kit-state", "ready");
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-building-replacement-mode",
+    "streamed-per-tile",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-building-presentation-error-count",
+    "0",
+  );
+  await expect
+    .poll(async () =>
+      Number(
+        await canvas.getAttribute(
+          "data-kenney-streamed-building-instance-count",
+        ),
+      ),
+    )
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () =>
+      Number(
+        await canvas.getAttribute(
+          "data-kenney-streamed-building-feature-count",
+        ),
+      ),
+    )
+    .toBeGreaterThan(0);
   await expect(canvas).toHaveAttribute("data-first-city-frame-state", "ready");
   await expect(canvas).toHaveAttribute("data-kenney-sky-state", "ready");
   await expect(canvas).toHaveAttribute("data-kenney-actor-state", "ready");
@@ -82,17 +108,33 @@ test("the browser opens only v2 and migrates a retired Solo save", async ({
     "data-scenic-sea-state",
     "presentation-only",
   );
-  await expect(canvas).toHaveAttribute("data-scenic-mountain-count", "12");
+  await expect(canvas).toHaveAttribute("data-scenic-mountain-count", "0");
   await expect(canvas).toHaveAttribute("data-scenic-geographic-truth", "false");
   await expect(canvas).toHaveAttribute("data-kenney-player-count", "1");
   await expect(canvas).toHaveAttribute("data-kenney-companion-count", "0");
   await expect(canvas).toHaveAttribute(
+    "data-vehicle-presentation-policy",
+    "registered-assets-only",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-generated-vehicle-mesh-count",
+    "0",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-drivable-car-asset-backed",
+    "true",
+  );
+  await expect(canvas).toHaveAttribute(
     "data-world-streaming-startup-count",
-    "3",
+    "1",
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-startup-resident-count",
-    "3",
+    "1",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-world-streaming-resident-limit",
+    "64",
   );
   await expect(canvas).toHaveAttribute(
     "data-shadow-strategy",
@@ -133,10 +175,6 @@ test("the browser opens only v2 and migrates a retired Solo save", async ({
   await expect(canvas).toHaveAttribute("data-ambient-traffic-state", "ready");
   await expect(canvas).toHaveAttribute("data-ambient-traffic-count", "8");
   await expect(canvas).toHaveAttribute(
-    "data-kenney-drivable-car-replaced",
-    "true",
-  );
-  await expect(canvas).toHaveAttribute(
     "data-overview-presentation-lod",
     "camera-distance-layout",
   );
@@ -154,6 +192,19 @@ test("the browser opens only v2 and migrates a retired Solo save", async ({
     "data-kenney-tabletop-surface-state",
     "overview-depth-separated",
   );
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-building-presentation-error-count",
+    "0",
+  );
+  await expect
+    .poll(async () =>
+      Number(
+        await canvas.getAttribute(
+          "data-kenney-streamed-building-instance-count",
+        ),
+      ),
+    )
+    .toBeGreaterThan(0);
   await expect(page.locator(".world-label--player")).toHaveCount(0);
 
   const initialScale = Number(
@@ -190,6 +241,26 @@ test("the browser opens only v2 and migrates a retired Solo save", async ({
       ),
     )
     .toBeGreaterThan(distantScale + 0.05);
+  // Wheel input deliberately normalizes each event to avoid trackpad spikes.
+  // Exercise repeated real-world notches until the camera reaches its widest
+  // supported corridor view instead of relying on one synthetic giant delta.
+  for (let step = 0; step < 8; step += 1) {
+    await canvas.dispatchEvent("wheel", {
+      clientX: 200,
+      clientY: 200,
+      deltaMode: 0,
+      deltaY: 240,
+    });
+  }
+  await expect
+    .poll(async () =>
+      Number(await canvas.getAttribute("data-overview-radius-m")),
+    )
+    .toBe(1_600);
+  await expect(canvas).toHaveAttribute(
+    "data-world-streaming-skipped-count",
+    "0",
+  );
 });
 
 test("a retired world query cannot reactivate v1 or fetch an external URL", async ({
@@ -209,7 +280,7 @@ test("a retired world query cannot reactivate v1 or fetch an external URL", asyn
   });
   await expect(world).toHaveAttribute(
     "data-world-release-id",
-    "nha-trang-core-v2",
+    "nha-trang-downtown-v3",
   );
   expect(
     requestedUrls.some((url) => url.startsWith("https://attacker.invalid")),

@@ -31,7 +31,7 @@ function assertContractError(action, code) {
   });
 }
 
-test("Nha Trang release records bounds, projection, and source provenance", async () => {
+test("the pinned Nha Trang core release records its review contract", async () => {
   const { NHA_TRANG_CORE_RELEASE } =
     await import("../src/world/releases/nhaTrangCore.mjs");
   assert.deepEqual(
@@ -46,6 +46,28 @@ test("Nha Trang release records bounds, projection, and source provenance", asyn
   );
   assert.ok(
     NHA_TRANG_CORE_RELEASE.sources.every(({ attribution }) => attribution),
+  );
+});
+
+test("the Nha Trang downtown release records corridor bounds and provenance", async () => {
+  const { NHA_TRANG_DOWNTOWN_RELEASE } =
+    await import("../src/world/releases/nhaTrangDowntown.mjs");
+  assert.deepEqual(
+    NHA_TRANG_DOWNTOWN_RELEASE.bounds,
+    [109.179, 12.193, 109.22, 12.263],
+  );
+  assert.equal(NHA_TRANG_DOWNTOWN_RELEASE.gameplayCrs, "EPSG:32649");
+  assert.equal(NHA_TRANG_DOWNTOWN_RELEASE.status, "planned");
+  assert.deepEqual(
+    NHA_TRANG_DOWNTOWN_RELEASE.sources.map(({ id }) => id),
+    ["openstreetmap-vietnam", "overture-buildings"],
+  );
+  assert.ok(
+    NHA_TRANG_DOWNTOWN_RELEASE.sources.every(({ attribution }) => attribution),
+  );
+  assert.match(
+    NHA_TRANG_DOWNTOWN_RELEASE.limitations.join(" "),
+    /outer-only multipolygons/,
   );
 });
 

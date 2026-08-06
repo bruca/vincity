@@ -35,6 +35,19 @@ const SUPPORTED_RECIPES = Object.freeze({
       generator: "deterministic-procedural",
     }),
   }),
+  "downtown-corridor-streaming@1.0.0": Object.freeze({
+    styleFamily: "compact-low-poly-city-diorama",
+    presentationProfile: "flat-diorama",
+    cityScale: true,
+    simplifiedBuildingShells: true,
+    wholePackGlb: false,
+    semanticBuildingLimit: 4_096,
+    artRecipe: Object.freeze({
+      id: "vincity-downtown-corridor",
+      version: "1.0.0",
+      generator: "deterministic-procedural",
+    }),
+  }),
 });
 
 const HOSPITALITY_CATEGORIES = new Set([
@@ -119,6 +132,10 @@ export function resolveCityBuilderRecipe(recipe) {
     seed: recipe.seed,
     styleFamily: resolved.styleFamily,
     presentationProfile: resolved.presentationProfile,
+    cityScale: resolved.cityScale === true,
+    simplifiedBuildingShells: resolved.simplifiedBuildingShells === true,
+    wholePackGlb: resolved.wholePackGlb !== false,
+    semanticBuildingLimit: resolved.semanticBuildingLimit ?? null,
     artRecipe: { ...resolved.artRecipe },
   });
 }

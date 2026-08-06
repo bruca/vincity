@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "jobId": "nha-trang-downtown-corridor-preview-build",
+  "releaseId": "nha-trang-downtown-v3",
+  "packId": "nha-trang-downtown-corridor-preview",
+  "mode": "preview",
+  "bounds": [109.179, 12.193, 109.22, 12.263],
+  "tileSizeM": 512,
+  "source": {
+    "registrySourceId": "openstreetmap-vietnam",
+    "path": "data/world/nha-trang-downtown-v3/nha-trang-downtown-2026-08-04.geofabrik.overpass.json",
+    "sha256": "9bad00ef393d57570aad173dfb5c6d519e1669b7671c21e6dbb166d12e515ed5",
+    "bytes": 6749086,
+    "license": "ODbL-1.0",
+    "attribution": "© OpenStreetMap contributors",
+    "acquiredAt": "2026-08-05T23:30:00Z"
+  },
+  "buildingSource": {
+    "registrySourceId": "overture-buildings",
+    "path": "data/world/nha-trang-downtown-v3/nha-trang-downtown-buildings-2026-07-22.overture.geojson.gz",
+    "sha256": "0aeb3439d0e2cc75ff1803c1e4b49133144c67dd343219f874130293fd1d891d",
+    "bytes": 2158801,
+    "license": "ODbL-1.0",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation",
+    "acquiredAt": "2026-08-05T23:14:29Z",
+    "datasetRelease": "2026-07-22.0"
+  },
+  "recipe": {
+    "id": "downtown-corridor-streaming",
+    "version": "1.0.0",
+    "seed": "nha-trang-downtown-corridor-diorama-v1"
+  }
+}

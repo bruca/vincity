@@ -17,6 +17,7 @@ test-results/
 data/cache/
 data/downloads/
 data/generated/
+data/world/nha-trang-downtown-v3/*.overture.geojson
 
 .DS_Store
 npm-debug.log*

@@ -3,12 +3,11 @@
 Vincity reuses exact CC0 art from Kenney's
 [Starter Kit City Builder](https://github.com/KenneyNL/Starter-Kit-City-Builder)
 and a bounded set of compatible Kenney packs to give the unpublished Nha Trang
-v2 close overview and Street 3D view one compact city-builder look. The browser
-uses the admitted model files directly through Babylon.js; it does not use
-Godot or copy a sample map,
-building layout, save system, or camera implementation from the starter
-project. Nha Trang's topology is still produced from the registered
-OpenStreetMap snapshot.
+v2 curator preview and the normal v3 corridor a compact city-builder look. The
+browser uses the admitted model files directly through Babylon.js; it does not
+use Godot or copy a sample map, building layout, save system, or camera
+implementation from the starter project. Nha Trang's topology is still
+produced from the registered OpenStreetMap snapshot.
 
 ## Pinned source and licence
 
@@ -83,11 +82,13 @@ only through the catalogue's explicit aliases. The complete admitted inventory,
 source evidence, and reason for each bounded subset are documented in
 [Additional Kenney 3D asset packs](kenney-asset-packs.md).
 
-The default v2 layout uses complete building models, overview-only Starter
+The shared v2/v3 layout uses complete building models, overview-only Starter
 pavement and grass cells, the Starter fountain only for a matching source amenity, Starter tree
 clusters for ordinary mapped green space, Nature Kit palms for mapped green
-space beside Trần Phú, and a Roads Kit streetlight as optional roadside
-dressing. Building semantics select among small Starter buildings, Suburban
+space beside Trần Phú, source-bound Nature Kit beach accents, registered
+presentation-only Nature Kit cliffs and rocks beyond the canonical envelope,
+and a Roads Kit streetlight as optional roadside dressing. Building semantics
+select among small Starter buildings, Suburban
 houses, complete Modular samples, Commercial buildings, and explicit
 Industrial forms. The selected Skyboxes daylight panorama is a verified,
 same-origin Street 3D background and never establishes real weather, time,
@@ -123,6 +124,15 @@ envelope. The
 and street furniture remain on the eight-metre cosmetic grid. This reduces the
 false empty inset created by undersized art without moving a building centroid,
 road, label, selection envelope, or collision boundary.
+
+V3 performs this fit once in `world-builder` for all 30,307 canonical building
+footprints, rather than fitting only the 4,096-feature semantic browser sample.
+The build currently emits 30,806 reusable model placements. Thirteen extremely
+thin source polygons need a building-only uniform scale below the ordinary
+0.35 presentation threshold; the admitted minimum is 0.02. Their stable feature
+IDs and the rule `source-sliver-uniform-prefab-reduction-v1` are recorded in the
+quality report. The renderer does not widen, discard, or reinterpret those
+source envelopes.
 
 A very large low- or mid-rise envelope may arrange compatible complete models
 from the same Kenney silhouette family as a bounded horizontal compound: two
@@ -187,33 +197,52 @@ between views.
 
 1. `world-builder` turns the pinned map snapshot into immutable semantic,
    collision, navigation, and tiled render products in EPSG:32649 local metres.
-2. The browser enables the Kenney adapter only for the
-   `compact-city-diorama@1.0.0` recipe used by the v2 preview.
-3. The pure layout reads semantic features and emits bounded, deterministic
-   renderer-only instance descriptors. It does not mutate the semantic data.
-4. The adapter first verifies every pinned same-origin registry, then fetches
-   only catalogue assets required by the layout. It verifies each byte length
-   and SHA-256 before Babylon parses it. A GLB may resolve only its declared,
-   verified PNG dependencies; an undeclared or external URL fails. Self-contained
-   Nature Kit palms require no texture fetch. The exact Skyboxes daylight PNG
-   is hashed before Babylon decodes it into a non-pickable background layer.
-   The layer is enabled only in Street 3D and uses a bounded vertical crop and
+2. The v2 curator pack uses the bounded `compact-city-diorama@1.0.0` layout.
+   The normal v3 `downtown-corridor-streaming@1.0.0` build additionally emits
+   one immutable building-presentation sidecar for each of its 114 render
+   tiles. Each sidecar binds canonical feature IDs to deterministic fitted
+   Kenney transforms and the exact five admitted building registries.
+3. The pure renderer-neutral layout emits only presentation descriptors. It
+   does not mutate semantic data, geometry, collision, navigation, names, or
+   provenance.
+4. The adapter first verifies every pinned same-origin registry. V3 then
+   verifies the texture dependencies shared by the bounded admitted building
+   set and loads the non-building templates emitted by the initial
+   renderer-neutral layout; it does not request or parse every building-model
+   GLB at initialization. Each asset byte length and SHA-256 is checked before
+   Babylon parses it. A GLB may resolve only its declared, verified PNG
+   dependencies; an undeclared or external URL fails. Self-contained Nature
+   Kit scenery requires no texture fetch. The exact Skyboxes daylight PNG is
+   hashed before Babylon decodes it into a non-pickable background layer. The
+   layer is enabled only in Street 3D and uses a bounded vertical crop and
    offset to keep its cloud band high above the street horizon; Top-down uses
    the blue-gray clear field so the panorama's lower hemisphere cannot appear
    beneath the city. A failed sky check leaves the verified city usable with
    that fallback.
-5. Each required model is loaded once and then instanced. The instances are not
-   pickable and do not participate in collision. Source-backed selection and
-   labels remain active.
-6. After all templates load, render tiles hide their superseded procedural
-   façades, roofs, and props in both camera modes, while source road ribbons
-   remain visible. Close overview also hides the broad procedural ground to
-   expose the tabletop edge; Street 3D restores that ground and disables the
-   broad pavement/grass cells so traversal never opens onto the clear-color
-   void or renders coplanar road surfaces. Other exact Kenney instances remain
-   enabled in both modes. If verification or loading fails before activation,
-   Vincity keeps the canonical procedural shells instead of showing a partial
-   cosmetic replacement.
+5. V3 fetches and hashes only the sidecars attached to resident render tiles.
+   A sidecar's first reference to a building asset requests, verifies, and
+   parses that model template; later references reuse the cached template.
+   Overlapping sidecar preparations pass through one serialized,
+   deduplicating template-load barrier, so a shared model is not fetched or
+   parsed twice. Stable instance IDs and reference counts likewise prevent a
+   boundary-crossing building from being duplicated while adjacent tiles
+   overlap, and final tile eviction disposes its instances. The instances are
+   not pickable and do not participate in collision. Source-backed labels
+   remain active.
+6. After every placement for a resident v3 tile has been verified and
+   instantiated, only that tile's superseded procedural building materials are
+   hidden. Roads, trees, street furniture, labels, collision, and navigation
+   remain canonical. Missing, malformed, mismatched, or unloadable presentation
+   data leaves the complete procedural building shells visible atomically; it
+   never produces a partly erased city. The bounded v2 curator layout keeps its
+   existing all-at-once replacement behavior.
+   Close overview also hides the broad procedural ground to expose the tabletop
+   edge; Street 3D restores that ground and disables the broad pavement/grass
+   cells so traversal never opens onto the clear-color void or renders
+   coplanar road surfaces. Other exact Kenney instances remain enabled in both
+   modes. If verification or loading fails before activation, Vincity keeps the
+   canonical procedural shells instead of showing a partial cosmetic
+   replacement.
 
 Built preview and production service workers discover the pack registries
 rather than keeping a second hard-coded asset list. Every registered asset,
@@ -232,7 +261,9 @@ layout scale in `data-overview-presentation-scale` and
 `data-overview-presentation-lod="camera-distance-layout"`.
 Street presentation diagnostics also expose `data-player-presentation-scale`,
 `data-shadow-motion-state="disabled"`, and the camera-specific
-`data-kenney-sky-visibility` value.
+`data-kenney-sky-visibility` value. V3 additionally exposes the resident
+streamed building instance and feature counts, presentation error count, and
+`data-kenney-building-replacement-mode="streamed-per-tile"`.
 
 ## Run it locally
 
@@ -245,8 +276,9 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:3000`. Development and production both select the
-unpublished v2 preview and should show the Kenney overview. World query values
-are ignored and cannot reactivate v1. Switching to **Street 3D** keeps the same
+unpublished v3 downtown-corridor preview and should show the Kenney overview.
+World query values are ignored and cannot reactivate v1 or select the separately
+pinned v2 curator-review world. Switching to **Street 3D** keeps the same
 verified Kenney buildings, vegetation, and cosmetic props
 while using street movement, collision, labels, and tile streaming. Live
 Vite development also unregisters an older Vincity service worker and clears
@@ -267,9 +299,9 @@ npm run check
 npm run test:e2e
 ```
 
-`npm run world:build:development` rebuilds the single current v2 local pack and
+`npm run world:build:development` rebuilds the single current v3 local pack and
 copies the checked-in public asset directory into its generated static root.
-The normal production build uses the same v2 release identity; seeing the kit
+The normal production build uses the same v3 release identity; seeing the kit
 locally does not promote or publish a `WorldRelease`.
 
 ## Admit another asset safely
@@ -309,8 +341,11 @@ release plus review.
   footprint, height, or real façade. Sparse source building coverage remains
   visibly sparse rather than being filled with invented canonical structures.
 - Only source-derived green spaces receive trees. Nature Kit palms additionally
-  require proximity to the mapped Trần Phú corridor; this is not a claim that
-  every real palm has been surveyed.
+  require proximity to the mapped Trần Phú corridor, and beach accents must fit
+  inside a source-backed beach polygon; neither rule claims a surveyed object.
+- Registered Nature Kit cliffs and tall rocks replace generated mountain cones,
+  but remain presentation-only context outside the canonical envelope. They are
+  not evidence of Nha Trang elevation or terrain.
 - Square road tiles cannot preserve every Nha Trang curve or junction, so they
   are not used as road geometry in this slice. The Roads Kit streetlight is
   cosmetic, and canonical procedural road ribbons remain authoritative.
@@ -325,5 +360,6 @@ release plus review.
   system and not evidence of actual Nha Trang conditions.
 - Source data can omit heights, levels, roofs, and use. Documented inference
   remains an estimate even when the cosmetic result looks plausible.
-- The v2 pack is an unpublished development preview. It still needs geographic,
-  traversal, performance, accessibility, and visual review before promotion.
+- V2 remains an unpublished curator preview and v3 remains a planned local
+  corridor build. Both still need their applicable geographic, traversal,
+  performance, accessibility, and visual review before promotion.

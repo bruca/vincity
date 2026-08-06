@@ -25,7 +25,7 @@ do not match.
 | [Car Kit](https://kenney.nl/assets/car-kit)                       |                      3.1 / 45 |                      50 | `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4` |      3 GLBs + 1 texture |
 | [Modular Buildings](https://kenney.nl/assets/modular-buildings)   |                     2.1 / 100 |                     108 | `47e1614686b4c0fe55190e88b22ff2b8b10935edf61f37f478a9b6a99477edc6` |      7 GLBs + 1 texture |
 | [Retro Urban Kit](https://kenney.nl/assets/retro-urban-kit)       |                     2.0 / 120 |                     124 | `19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca` |   14 GLBs + 11 textures |
-| [Nature Kit](https://kenney.nl/assets/nature-kit)                 |                     1.0 / 330 |                     329 | `fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d` |   2 self-contained GLBs |
+| [Nature Kit](https://kenney.nl/assets/nature-kit)                 |                     1.0 / 330 |                     329 | `fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d` |  10 self-contained GLBs |
 | [Skyboxes](https://kenney.nl/assets/skyboxes)                     |                       1.0 / 5 |                       0 | `ff339713105fe1b777ecafa0b66094e8fb1431cfcf88df761b9ad015aadf4028` |      1 daylight texture |
 | [Cube Pets](https://kenney.nl/assets/cube-pets)                   |                      2.0 / 24 |                      24 | `b3bdc99a2ec92c687b875718c5d01e9231d2711ed0e2845f295b474bb42a1283` |      2 GLBs + 1 texture |
 | [Mini Characters](https://kenney.nl/assets/mini-characters)       |                      1.0 / 25 |                      26 | `9e1d48e6d7b8479ebbe84df71eb5bd8e1b3f0da546dea641890dccc8a02d0999` |      2 GLBs + 1 texture |
@@ -105,20 +105,31 @@ Registry:
 
 ### Nature Kit
 
-The two admitted source IDs and exact scene-space bounds are:
+The ten admitted source IDs and exact scene-space bounds are:
 
-| Model            | Semantic category   | Minimum XYZ                         | Maximum XYZ                            |
-| ---------------- | ------------------- | ----------------------------------- | -------------------------------------- |
-| `tree_palmShort` | coastal palm, short | `[-0.5171644, -0.05, -0.514597654]` | `[0.517164767, 1.00623186, 0.5197315]` |
-| `tree_palmTall`  | coastal palm, tall  | `[-0.5171644, -0.05, -0.514597654]` | `[0.517164767, 1.305659, 0.5197315]`   |
+| Model                   | Presentation eligibility           | Minimum XYZ                                         | Maximum XYZ                                     |
+| ----------------------- | ---------------------------------- | --------------------------------------------------- | ----------------------------------------------- |
+| `platform_beach`        | source-backed beach accent         | `[-0.445000023, -0.05, -0.3539196]`                 | `[0.4481971, 0.0324999958, 0.369999975]`        |
+| `rock_largeA`           | source-backed coastal rock         | `[-0.392453343, -0.050000000000000294, -0.5077307]` | `[0.392453343, 0.20977596600000004, 0.5077307]` |
+| `rock_largeB`           | source-backed coastal rock         | `[-0.383357555, -0.05000000000000059, -0.5077307]`  | `[0.383357555, 0.38025400000000004, 0.5077307]` |
+| `cliff_blockSlope_rock` | presentation-only mountain context | `[-0.599999964, -0.050000005021570273, -0.5]`       | `[0.6, 0.95, 0.5]`                              |
+| `cliff_large_rock`      | presentation-only mountain context | `[-0.5, -0.05, 0.0814999938]`                       | `[0.5, 0.95, 0.5]`                              |
+| `cliff_top_rock`        | presentation-only mountain context | `[-0.5, -0.05000000000000018, 0.231499985]`         | `[0.5, 0.95, 0.5]`                              |
+| `rock_tallA`            | presentation-only mountain context | `[-0.491534442, -0.05, -0.3416054]`                 | `[0.491534442, 0.9459259, 0.3416054]`           |
+| `rock_tallB`            | presentation-only mountain context | `[-0.382394224, -0.050000000000000544, -0.3850187]` | `[0.382394224, 0.8337796, 0.3850187]`           |
+| `tree_palmShort`        | source-backed coastal palm, short  | `[-0.5171644, -0.05, -0.514597654]`                 | `[0.517164767, 1.00623186, 0.5197315]`          |
+| `tree_palmTall`         | source-backed coastal palm, tall   | `[-0.5171644, -0.05, -0.514597654]`                 | `[0.517164767, 1.305659, 0.5197315]`            |
 
-The `-0.05` ground offset comes from the upstream scene-node transform and is
-included in the validated bounds. Both GLBs contain embedded material data and
-no images, external buffers, or texture dependency. They are eligible only for
+The approximately `-0.05` ground offsets come from the upstream scene-node
+transforms and are included in the validated bounds. All ten GLBs contain
+embedded material data and no images, external buffers, or texture dependency.
+Palms, the beach platform, and coastal rocks are eligible only inside
 source-backed coastal, beach, or green-space features such as reviewed Trần
-Phú corridor dressing.
+Phú corridor dressing. Cliff and tall-rock instances form a bounded miniature
+backdrop beyond the canonical release envelope. They remain non-pickable,
+non-colliding, and `geographicTruth: false`; they do not assert real terrain.
 
-Both upstream GLBs incorrectly make scene node 1 a root while it is also a
+All ten upstream GLBs incorrectly make scene node 1 a root while it is also a
 child of node 0. The deterministic
 `kenney-scene-root-normalization-v1` recipe changes only `scene.nodes` from
 `[1]` to `[0]`, without changing file length, geometry, materials, or the

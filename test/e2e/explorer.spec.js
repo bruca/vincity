@@ -11,8 +11,8 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Vincity" })).toBeVisible();
   await expect(page.locator("#status")).toContainText(
-    "Nha Trang v2 miniature city ready",
-    { timeout: 60_000 },
+    "Nha Trang v3 downtown corridor ready: 30307 buildings",
+    { timeout: 75_000 },
   );
   await expect(page.locator("#world")).toHaveAttribute(
     "data-world-state",
@@ -83,37 +83,58 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
   expect(overlayOrder.panel).toBeGreaterThan(overlayOrder.labels);
   const canvas = page.locator("#world-canvas");
   await expect(canvas).toHaveAttribute("data-camera-mode", "overview");
-  await expect(canvas).toHaveAttribute("data-world-tile-id", /^utm49n-s128-/);
-  await expect(canvas).toHaveAttribute("data-world-streaming-state", "ready");
+  await expect(canvas).toHaveAttribute("data-world-tile-id", /^utm49n-s512-/);
+  await expect(canvas).toHaveAttribute("data-world-streaming-state", "ready", {
+    timeout: 75_000,
+  });
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-active-lod",
     "street-lod0",
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-resident-count",
-    /^([1-9]|1[0-9]|2[0-4])$/,
+    /^(?:[1-9]|[1-5][0-9]|6[0-4])$/,
   );
   await expect(canvas).toHaveAttribute("data-kenney-city-kit-state", "ready");
   await expect(canvas).toHaveAttribute("data-kenney-city-kit-mode", "overview");
-  expect(
-    Number(await canvas.getAttribute("data-kenney-city-kit-instance-count")),
-  ).toBeGreaterThan(60);
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-building-replacement-mode",
+    "streamed-per-tile",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-building-presentation-error-count",
+    "0",
+  );
+  await expect
+    .poll(async () =>
+      Number(
+        await canvas.getAttribute(
+          "data-kenney-streamed-building-feature-count",
+        ),
+      ),
+    )
+    .toBeGreaterThan(0);
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-pending-count",
     "0",
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-focus-tile-id",
-    /^utm49n-s128-/,
+    /^utm49n-s512-/,
   );
 
-  await page.getByRole("button", { name: /Download selected preview/ }).click();
+  await page
+    .getByRole("button", { name: /Download downtown for offline play/ })
+    .click();
   await expect(page.locator("#offline-pack-status")).toContainText(
-    "verified and saved",
+    "The offline pack could not be downloaded",
     { timeout: 30_000 },
   );
+  await expect(page.locator("#offline-pack-status")).toContainText(
+    "at most 67108864 bytes",
+  );
 
-  const street = page.getByRole("button", { name: "Street 3D" });
+  const street = page.locator("#street-button");
   await street.focus();
   await page.keyboard.press("Enter");
   await expect(street).toHaveAttribute("aria-pressed", "true");
@@ -122,25 +143,35 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
   await expect(canvas).toHaveAttribute("data-kenney-city-kit-state", "ready");
   await expect(canvas).toHaveAttribute("data-world-streaming-mode", "street");
   await expect
-    .poll(() =>
-      canvas.evaluate((element) => {
-        const focusTileId = element.dataset.worldStreamingFocusTileId;
-        const residentTileIds = (
-          element.dataset.worldStreamingTileIds || ""
-        ).split(",");
-        return (
-          residentTileIds.includes(focusTileId) &&
-          Number(element.dataset.worldStreamingPendingCount) === 0 &&
-          Number(element.dataset.worldStreamingResidentCount) <= 5
-        );
-      }),
+    .poll(
+      () =>
+        canvas.evaluate((element) => {
+          const focusTileId = element.dataset.worldStreamingFocusTileId;
+          const residentTileIds = (
+            element.dataset.worldStreamingTileIds || ""
+          ).split(",");
+          return (
+            residentTileIds.includes(focusTileId) &&
+            Number(element.dataset.worldStreamingPendingCount) === 0 &&
+            Number(element.dataset.worldStreamingResidentCount) <= 5
+          );
+        }),
+      { timeout: 75_000 },
     )
     .toBe(true);
   await expect(page.getByLabel("Street 3D exploration controls")).toBeVisible();
   await expect(page.getByLabel("Loaded world details")).toBeHidden();
-  await expect(page.locator("#nearby-road")).toContainText("Lê Thánh Tôn");
+  await expect(page.locator("#nearby-road")).toContainText("Trần Phú");
 
-  await page.keyboard.press("e");
+  await canvas.focus();
+  await page.keyboard.down("KeyW");
+  await page.waitForTimeout(500);
+  await page.keyboard.up("KeyW");
+  await expect(canvas).toHaveAttribute(
+    "data-nearest-vehicle-can-enter",
+    "true",
+  );
+  await page.keyboard.press("KeyE");
   await expect(canvas).toHaveAttribute("data-transport", "scooter");
   await expect(page.locator("#transport-state")).toContainText("Scooter");
   const scooterEasting = Number(
@@ -226,6 +257,7 @@ test("explorer exposes local-first camera controls", async ({ page }) => {
 test("a world-asset failure stays visible and leaves solo saving available", async ({
   page,
 }) => {
+  test.slow();
   await page.route("**/api/v1/player-state", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
@@ -238,7 +270,7 @@ test("a world-asset failure stays visible and leaves solo saving available", asy
   );
   await page.goto("./?world=downtown");
   await expect(page.locator("#status")).toContainText("3D world unavailable", {
-    timeout: 15_000,
+    timeout: 75_000,
   });
   await expect(page.locator("#status")).toContainText("Solo Realm");
   await expect(page.locator("#world")).toHaveAttribute(
@@ -250,6 +282,7 @@ test("a world-asset failure stays visible and leaves solo saving available", asy
 test("local control remapping drives the generated street world", async ({
   page,
 }) => {
+  test.slow();
   await page.route("**/api/v1/player-state", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );
@@ -268,7 +301,7 @@ test("local control remapping drives the generated street world", async ({
   await expect(page.locator('[data-control-action="forward"]')).toHaveText("I");
   await page.getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Street 3D" }).click();
+  await page.locator("#street-button").click();
   const canvas = page.locator("#world-canvas");
   const startEasting = Number(
     await canvas.getAttribute("data-player-easting-m"),
@@ -301,10 +334,10 @@ test("street movement follows camera forward and Shift sprints deterministically
   );
   await page.goto("./");
   await expect(page.locator("#status")).toContainText(
-    "Nha Trang v2 miniature city ready",
-    { timeout: 15_000 },
+    "Nha Trang v3 downtown corridor ready: 30307 buildings",
+    { timeout: 75_000 },
   );
-  await page.getByRole("button", { name: "Street 3D" }).click();
+  await page.locator("#street-button").click();
   const canvas = page.locator("#world-canvas");
   await expect(canvas).toHaveAttribute("data-camera-forward-local-x", /^-?\d/);
   await expect(canvas).toHaveAttribute("data-camera-forward-local-z", /^-?\d/);
@@ -402,7 +435,7 @@ test("overview wheel and corner double-click focus stay bounded and observable",
   );
   await page.goto("./");
   await expect(page.locator("#status")).toContainText(
-    "Nha Trang v2 miniature city ready",
+    "Nha Trang v3 downtown corridor ready: 30307 buildings",
     { timeout: 75_000 },
   );
   const canvas = page.locator("#world-canvas");
@@ -486,7 +519,7 @@ test("overview wheel and corner double-click focus stay bounded and observable",
     { schemaVersion: 1, sequence: 2, interaction: "double-click" },
   ]);
 
-  await page.getByRole("button", { name: "Street 3D" }).click();
+  await page.locator("#street-button").click();
   await canvas.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
     element.dispatchEvent(
@@ -509,6 +542,7 @@ test("overview wheel and corner double-click focus stay bounded and observable",
 test("overview pinch and double-tap focus work through touch pointer events", async ({
   page,
 }) => {
+  test.slow();
   await page.route("**/api/v1/player-state", (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
   );

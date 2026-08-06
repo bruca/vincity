@@ -22,9 +22,12 @@ upstream `License.txt` from the downloaded archive is retained beside it as
 The official page's version/count and the downloaded archive's licence/count
 do not agree, so both are retained without guessing which label Kenney intends
 to supersede. The pinned archive bytes and exact licence are the evidence for
-the admitted files. Vincity retains normalized runtime copies of only
-`tree_palmShort.glb` and `tree_palmTall.glb`. Both are self-contained and
-reference no image or external texture.
+the admitted files. Vincity retains normalized runtime copies of ten models:
+`tree_palmShort.glb`, `tree_palmTall.glb`, `platform_beach.glb`,
+`rock_largeA.glb`, `rock_largeB.glb`, `cliff_blockSlope_rock.glb`,
+`cliff_large_rock.glb`, `cliff_top_rock.glb`, `rock_tallA.glb`, and
+`rock_tallB.glb`. All ten are self-contained and reference no image or external
+texture.
 
 The upstream GLBs make scene node 1 a root even though it is also a child of
 node 0, which the Khronos validator reports as `SCENE_NON_ROOT_NODE`. Vincity's
@@ -34,5 +37,9 @@ materials remain unchanged. The registry records each exact source hash and
 normalized runtime hash. The normalized files have zero validator errors,
 warnings, or hints.
 
-These palm templates may decorate only source-backed coastal, beach, or
-green-space features and never create tree locations.
+Palm, beach-platform, and coastal-rock templates may decorate only
+source-backed coastal, beach, or green-space features and never create or move
+an observation. Cliff and tall-rock templates are presentation-only context
+outside the canonical world envelope. They do not establish real elevation or
+terrain and remain non-pickable and non-colliding until a separately licensed
+and registered elevation source is admitted.

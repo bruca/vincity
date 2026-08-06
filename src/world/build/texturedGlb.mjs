@@ -14,6 +14,7 @@ import {
 } from "./cityBuilderBuildingStyle.mjs";
 
 const MAX_VERTICES = 250_000;
+const MAX_CITY_SCALE_VERTICES = 2_500_000;
 const MAX_PROCEDURAL_TREES = 48;
 const MAX_STREETLIGHTS = 64;
 const TEXTURE_SIZE = 32;
@@ -1027,6 +1028,32 @@ function addBuilding(
 
   incrementCounter(details.buildingArchetypes, profile.formArchetype);
   incrementCounter(details.buildingUses, profile.useArchetype);
+
+  // City-scale packs preserve every admitted source footprint in the streamed
+  // render products. A single wall band and flat roof per building keeps that
+  // coverage bounded; the registered Kenney layer adds richer presentation to
+  // the nearby miniature core without changing canonical geometry.
+  if (recipe.simplifiedBuildingShells) {
+    const wallTopM = Math.max(0.5, heightM);
+    for (let index = 0; index < points.length; index += 1) {
+      const current = points[index];
+      const next = points[(index + 1) % points.length];
+      const frame = outwardFrame(current, next, points);
+      if (!frame) continue;
+      addWallBand(
+        buckets[palette.facade],
+        current,
+        next,
+        0.12,
+        wallTopM,
+        frame.outward,
+        frame.length,
+      );
+    }
+    addHorizontalPolygon(buckets[palette.roof], points, wallTopM, 5.5);
+    details.buildingCount += 1;
+    return;
+  }
   if (profile.formArchetype === "canopy") {
     addCanopyBuilding(buckets, points, heightM, palette, details);
     details.buildingCount += 1;
@@ -2816,10 +2843,13 @@ function createTexturedWorldGeometry({
     (count, bucket) => count + bucket.positions.length / 3,
     0,
   );
-  if (vertexCount > MAX_VERTICES) {
+  const maximumVertices = resolvedRecipe.cityScale
+    ? MAX_CITY_SCALE_VERTICES
+    : MAX_VERTICES;
+  if (vertexCount > maximumVertices) {
     throw new EngineContractError(
       "geometry_budget_exceeded",
-      `World chunk has ${vertexCount} vertices; limit is ${MAX_VERTICES}.`,
+      `World chunk has ${vertexCount} vertices; limit is ${maximumVertices}.`,
     );
   }
   const triangleCount = Object.values(buckets).reduce(
@@ -2883,7 +2913,9 @@ export function createTexturedWorldRenderArtifacts({
     recipe,
     visualProfiles,
   });
-  const worldGlb = encodedWorldGeometry(geometry, origin);
+  const worldGlb = resolveCityBuilderRecipe(recipe).wholePackGlb
+    ? encodedWorldGeometry(geometry, origin)
+    : null;
   const partition = partitionMeshBucketsToWorldTiles({
     buckets: geometry.buckets,
     tileIndex,
@@ -2928,11 +2960,12 @@ export function createTexturedWorldRenderArtifacts({
   });
   return Object.freeze({
     worldGlb,
+    geometryStats: deepFreeze({ ...geometry.stats }),
     tiles: Object.freeze(tiles),
     validation: partition.validation,
     limitations: deepFreeze([
       "Only street-lod0 render tiles are generated; block and overview LODs remain indexed-not-generated.",
-      "This preview partitioner clips a complete in-memory release mesh in O(tile count × triangle count); it is not the final incremental world-build strategy.",
+      "The builder creates one deterministic geometry graph in memory and routes each triangle only to intersecting render tiles; independent per-tile source generation remains a later optimization.",
       "Textures remain embedded deterministic PNGs per GLB; shared KTX2 textures and instanced props are not generated.",
       "Collision and navigation remain whole-pack preview products; runtime render selection, prefetch, eviction, and recovery are separate client responsibilities.",
     ]),
@@ -2941,6 +2974,7 @@ export function createTexturedWorldRenderArtifacts({
 
 export const WORLD_MESH_LIMITS = deepFreeze({
   maxVertices: MAX_VERTICES,
+  maxCityScaleVertices: MAX_CITY_SCALE_VERTICES,
   maxProceduralTrees: MAX_PROCEDURAL_TREES,
   maxStreetlights: MAX_STREETLIGHTS,
 });

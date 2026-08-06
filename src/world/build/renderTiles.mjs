@@ -4,6 +4,7 @@ import { EngineContractError, deepFreeze } from "../../engine/contracts.mjs";
 
 const CLIP_EPSILON_M = 1e-7;
 const SIGNATURE_PRECISION_M = 1e-6;
+const MAX_ENUMERATED_SPATIAL_CELLS = 16_384;
 
 function fail(code, message) {
   throw new EngineContractError(code, message);
@@ -294,6 +295,145 @@ function boundaryEdges({ polygon, vertices, frame, materialName, triangleId }) {
   return result;
 }
 
+function triangleEnvelope(vertices) {
+  const x = vertices.map(({ position }) => position[0]);
+  const z = vertices.map(({ position }) => position[2]);
+  return {
+    minX: Math.min(...x),
+    maxX: Math.max(...x),
+    minZ: Math.min(...z),
+    maxZ: Math.max(...z),
+  };
+}
+
+function envelopeIntersectsFrame(envelope, frame) {
+  return (
+    envelope.minX <= frame.maxX + CLIP_EPSILON_M &&
+    envelope.maxX >= frame.minX - CLIP_EPSILON_M &&
+    envelope.minZ <= frame.maxZ + CLIP_EPSILON_M &&
+    envelope.maxZ >= frame.minZ - CLIP_EPSILON_M
+  );
+}
+
+function spatialCellRange(envelope, cellSizeM) {
+  const minimumEastingIndex = Math.floor(envelope.minX / cellSizeM);
+  const maximumEastingIndex = Math.floor(envelope.maxX / cellSizeM);
+  const minimumNorthingIndex = Math.floor(envelope.minZ / cellSizeM);
+  const maximumNorthingIndex = Math.floor(envelope.maxZ / cellSizeM);
+  if (
+    !Number.isSafeInteger(minimumEastingIndex) ||
+    !Number.isSafeInteger(maximumEastingIndex) ||
+    !Number.isSafeInteger(minimumNorthingIndex) ||
+    !Number.isSafeInteger(maximumNorthingIndex)
+  ) {
+    return null;
+  }
+  const eastingCount = maximumEastingIndex - minimumEastingIndex + 1;
+  const northingCount = maximumNorthingIndex - minimumNorthingIndex + 1;
+  const cellCount = eastingCount * northingCount;
+  if (
+    !Number.isSafeInteger(cellCount) ||
+    cellCount <= 0 ||
+    cellCount > MAX_ENUMERATED_SPATIAL_CELLS
+  ) {
+    return null;
+  }
+  return {
+    minimumEastingIndex,
+    maximumEastingIndex,
+    minimumNorthingIndex,
+    maximumNorthingIndex,
+  };
+}
+
+function spatialCellKey(eastingIndex, northingIndex) {
+  return `${eastingIndex}:${northingIndex}`;
+}
+
+function forEachSpatialCell(range, visit) {
+  for (
+    let eastingIndex = range.minimumEastingIndex;
+    eastingIndex <= range.maximumEastingIndex;
+    eastingIndex += 1
+  ) {
+    for (
+      let northingIndex = range.minimumNorthingIndex;
+      northingIndex <= range.maximumNorthingIndex;
+      northingIndex += 1
+    ) {
+      visit(spatialCellKey(eastingIndex, northingIndex));
+    }
+  }
+}
+
+function expandedEnvelope(envelope) {
+  return {
+    minX: envelope.minX - CLIP_EPSILON_M,
+    maxX: envelope.maxX + CLIP_EPSILON_M,
+    minZ: envelope.minZ - CLIP_EPSILON_M,
+    maxZ: envelope.maxZ + CLIP_EPSILON_M,
+  };
+}
+
+// Index the tile core AABBs in release-local metre cells. The epsilon-expanded
+// entries intentionally over-select both sides of an exact seam; the existing
+// clipper and half-open coplanar ownership rule remain the semantic authority.
+function createTileCandidateIndex(tileEntries, tileSizeM) {
+  const cellSizeM =
+    Math.abs(tileSizeM) > CLIP_EPSILON_M ? Math.abs(tileSizeM) : 1;
+  const entriesByCell = new Map();
+  const overflowEntries = [];
+  for (const entry of tileEntries) {
+    const range = spatialCellRange(
+      expandedEnvelope({
+        minX: entry.frame.minX,
+        maxX: entry.frame.maxX,
+        minZ: entry.frame.minZ,
+        maxZ: entry.frame.maxZ,
+      }),
+      cellSizeM,
+    );
+    if (!range) {
+      overflowEntries.push(entry);
+      continue;
+    }
+    forEachSpatialCell(range, (key) => {
+      const entries = entriesByCell.get(key) || [];
+      entries.push(entry);
+      entriesByCell.set(key, entries);
+    });
+  }
+
+  return (vertices) => {
+    const envelope = triangleEnvelope(vertices);
+    const range = spatialCellRange(expandedEnvelope(envelope), cellSizeM);
+    if (!range) {
+      // A pathological triangle must not cause an unbounded cell walk. Fall
+      // back to one deterministic AABB pass for this triangle only.
+      return tileEntries.filter((entry) =>
+        envelopeIntersectsFrame(envelope, entry.frame),
+      );
+    }
+    const candidates = [];
+    const seenOrders = new Set();
+    const include = (entry) => {
+      if (
+        seenOrders.has(entry.order) ||
+        !envelopeIntersectsFrame(envelope, entry.frame)
+      ) {
+        return;
+      }
+      seenOrders.add(entry.order);
+      candidates.push(entry);
+    };
+    forEachSpatialCell(range, (key) => {
+      for (const entry of entriesByCell.get(key) || []) include(entry);
+    });
+    for (const entry of overflowEntries) include(entry);
+    return candidates.sort((left, right) => left.order - right.order);
+  };
+}
+
 function validatePartition(tiles, tileIndex, origin) {
   const tileById = new Map(tiles.map((tile) => [tile.tileId, tile]));
   let boundsChecks = 0;
@@ -431,49 +571,62 @@ export function partitionMeshBucketsToWorldTiles({
   }
   for (const tile of tileIndex.tiles) validateTile(tile);
 
-  const tiles = tileIndex.tiles.map((tile) => {
+  const tileEntries = tileIndex.tiles.map((tile, order) => {
     const frame = tileFrame(tile, origin);
-    const output = Object.fromEntries(
-      materialNames.map((materialName) => [materialName, meshBucket()]),
-    );
-    const boundary = [];
-    for (const materialName of materialNames) {
-      const source = buckets[materialName];
-      for (let offset = 0; offset < source.indices.length; offset += 3) {
-        const vertices = source.indices
-          .slice(offset, offset + 3)
-          .map((index) => vertex(source, index));
+    return {
+      order,
+      tile,
+      frame,
+      output: Object.fromEntries(
+        materialNames.map((materialName) => [materialName, meshBucket()]),
+      ),
+      boundary: [],
+    };
+  });
+  const candidatesForTriangle = createTileCandidateIndex(
+    tileEntries,
+    tileIndex.grid.tileSizeM,
+  );
+  for (const materialName of materialNames) {
+    const source = buckets[materialName];
+    for (let offset = 0; offset < source.indices.length; offset += 3) {
+      const vertices = source.indices
+        .slice(offset, offset + 3)
+        .map((index) => vertex(source, index));
+      const triangleId = `${materialName}-${offset / 3}`;
+      for (const entry of candidatesForTriangle(vertices)) {
         if (
           !coplanarOwnerMatches(
             vertices,
-            tile,
+            entry.tile,
             origin,
             tileIndex.grid.tileSizeM,
           )
         ) {
           continue;
         }
-        const polygon = clipTriangle(vertices, frame);
+        const polygon = clipTriangle(vertices, entry.frame);
         if (polygon.length < 3) continue;
-        const triangleId = `${materialName}-${offset / 3}`;
-        boundary.push(
+        entry.boundary.push(
           ...boundaryEdges({
             polygon,
             vertices,
-            frame,
+            frame: entry.frame,
             materialName,
             triangleId,
           }),
         );
         for (let index = 1; index < polygon.length - 1; index += 1) {
           addTriangle(
-            output[materialName],
+            entry.output[materialName],
             [polygon[0], polygon[index], polygon[index + 1]],
-            frame,
+            entry.frame,
           );
         }
       }
     }
+  }
+  const tiles = tileEntries.map(({ tile, frame, output, boundary }) => {
     const vertexCount = Object.values(output).reduce(
       (count, bucket) => count + bucket.positions.length / 3,
       0,

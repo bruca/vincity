@@ -46,17 +46,201 @@
   },
   "documentation": {
     "path": "UPSTREAM_README.md",
-    "bytes": 1852,
-    "sha256": "7bf2a9e944dc10b4429efa64cc380a31e18695e6f4253103ee7e845f88a4cb67"
+    "bytes": 2331,
+    "sha256": "f20cc87f12782acc460aa625b8291ddfd5b1c5ec467370f69a1e34bfb5206e1d"
   },
   "usage": {
-    "role": "source-eligible-coastal-palm-cosmetics",
+    "role": "source-eligible-coastal-cosmetics-and-presentation-only-terrain-context",
     "geographicTruth": false,
     "collision": "none",
     "authoritativeFor": [],
-    "eligibility": "Only a source-backed coastal, beach, or green-space feature may receive a palm instance; the kit cannot create or move a tree observation."
+    "eligibility": "Palm, beach-platform, and coastal-rock instances require a source-backed coastal, beach, or green-space feature and cannot create or move an observation. Cliff and tall-rock instances are presentation-only context outside the canonical release envelope until a separately registered elevation source is available."
   },
   "assets": [
+    {
+      "id": "platform-beach",
+      "upstreamModelId": "platform_beach",
+      "path": "models/platform_beach.glb",
+      "kind": "coastal-scenery-template",
+      "semanticCategory": "source-bound-beach-platform-accent",
+      "mediaType": "model/gltf-binary",
+      "bytes": 13204,
+      "sha256": "e942f8e98bcc130ecf0190862d4b36f81e118f5271e7273d1795ecc19d25d827",
+      "sourceArchivePath": "Models/GLTF format/platform_beach.glb",
+      "sourceBytes": 13204,
+      "sourceSha256": "4fa4a12535983be876098841c2114bfd755a590b0db84251f44a96cbd224bfe5",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.445000023, -0.05, -0.3539196],
+        "max": [0.4481971, 0.0324999958, 0.369999975]
+      }
+    },
+    {
+      "id": "rock-large-a",
+      "upstreamModelId": "rock_largeA",
+      "path": "models/rock_largeA.glb",
+      "kind": "coastal-scenery-template",
+      "semanticCategory": "source-bound-coastal-rock-accent-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 7552,
+      "sha256": "bb7851f222bfac5df4f6ad45898fe1cdaf01842f4da59383485f9258d48b027d",
+      "sourceArchivePath": "Models/GLTF format/rock_largeA.glb",
+      "sourceBytes": 7552,
+      "sourceSha256": "6dd15390fd96501dcd1454765a17ba61dbbd8d47705dfe5149c8dd92b353ce25",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.392453343, -0.050000000000000294, -0.5077307],
+        "max": [0.392453343, 0.20977596600000004, 0.5077307]
+      }
+    },
+    {
+      "id": "rock-large-b",
+      "upstreamModelId": "rock_largeB",
+      "path": "models/rock_largeB.glb",
+      "kind": "coastal-scenery-template",
+      "semanticCategory": "source-bound-coastal-rock-accent-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 8560,
+      "sha256": "0d578c60dd69d27e691fa90da1131d7e09b6eb9d66fd71b3aebd5adc0404cd2e",
+      "sourceArchivePath": "Models/GLTF format/rock_largeB.glb",
+      "sourceBytes": 8560,
+      "sourceSha256": "caa8b025833d4dabf6d98fe2e96cf2fbd886693ac990df0db75f9d827194374b",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.383357555, -0.05000000000000059, -0.5077307],
+        "max": [0.383357555, 0.38025400000000004, 0.5077307]
+      }
+    },
+    {
+      "id": "cliff-block-slope-rock",
+      "upstreamModelId": "cliff_blockSlope_rock",
+      "path": "models/cliff_blockSlope_rock.glb",
+      "kind": "terrain-scenery-template",
+      "semanticCategory": "presentation-only-mountain-cliff-slope",
+      "mediaType": "model/gltf-binary",
+      "bytes": 6720,
+      "sha256": "5c907f0d6908e3324a54bcc3fb148270617ae728739b13a3bbe63077ceaa9514",
+      "sourceArchivePath": "Models/GLTF format/cliff_blockSlope_rock.glb",
+      "sourceBytes": 6720,
+      "sourceSha256": "82fe2e0477c7ce2c5994435f44074022cb2a36f56ff40bd34598cbfc87286885",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.599999964, -0.050000005021570273, -0.5],
+        "max": [0.6, 0.95, 0.5]
+      }
+    },
+    {
+      "id": "cliff-large-rock",
+      "upstreamModelId": "cliff_large_rock",
+      "path": "models/cliff_large_rock.glb",
+      "kind": "terrain-scenery-template",
+      "semanticCategory": "presentation-only-mountain-cliff-large",
+      "mediaType": "model/gltf-binary",
+      "bytes": 3560,
+      "sha256": "843b4398e912ef12e64ac7c2da3342c3d113f5903ba3ddf8ce25179006416f6e",
+      "sourceArchivePath": "Models/GLTF format/cliff_large_rock.glb",
+      "sourceBytes": 3560,
+      "sourceSha256": "f9bf79cd3a76bbe11f4887053655585e467e14f2528678215a820896669e4e8e",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, -0.05, 0.0814999938],
+        "max": [0.5, 0.95, 0.5]
+      }
+    },
+    {
+      "id": "cliff-top-rock",
+      "upstreamModelId": "cliff_top_rock",
+      "path": "models/cliff_top_rock.glb",
+      "kind": "terrain-scenery-template",
+      "semanticCategory": "presentation-only-mountain-cliff-top",
+      "mediaType": "model/gltf-binary",
+      "bytes": 5312,
+      "sha256": "33a8d3419c72b3b0f6f285a76e1031efe2111af1813163a21ea7a4be3abe51fb",
+      "sourceArchivePath": "Models/GLTF format/cliff_top_rock.glb",
+      "sourceBytes": 5312,
+      "sourceSha256": "8c3b4d37fad0bacf39d0315a51850dfe9c55eea03de74854e3d92ce4157bbebb",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.5, -0.05000000000000018, 0.231499985],
+        "max": [0.5, 0.95, 0.5]
+      }
+    },
+    {
+      "id": "rock-tall-a",
+      "upstreamModelId": "rock_tallA",
+      "path": "models/rock_tallA.glb",
+      "kind": "terrain-scenery-template",
+      "semanticCategory": "presentation-only-mountain-rock-tall-a",
+      "mediaType": "model/gltf-binary",
+      "bytes": 12072,
+      "sha256": "4c1b29c9bec699313cf939ee3a26a39b24a6434e2c609afa10bc6cc226551d91",
+      "sourceArchivePath": "Models/GLTF format/rock_tallA.glb",
+      "sourceBytes": 12072,
+      "sourceSha256": "88250f236a3b75f8b55c1d8afb6af020f8a91b1e81f9fb51f7ef513420d45a2d",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.491534442, -0.05, -0.3416054],
+        "max": [0.491534442, 0.9459259, 0.3416054]
+      }
+    },
+    {
+      "id": "rock-tall-b",
+      "upstreamModelId": "rock_tallB",
+      "path": "models/rock_tallB.glb",
+      "kind": "terrain-scenery-template",
+      "semanticCategory": "presentation-only-mountain-rock-tall-b",
+      "mediaType": "model/gltf-binary",
+      "bytes": 14060,
+      "sha256": "34b5fc6c88304d197464810209f92b1d70b62f9551856c8ef7576d8e0ec5ba31",
+      "sourceArchivePath": "Models/GLTF format/rock_tallB.glb",
+      "sourceBytes": 14060,
+      "sourceSha256": "b3fb7899c317a3b026fa6ced0e1eaaa596d9dd0d95efeacfb5e05d25322f19b9",
+      "normalizationRecipeId": "kenney-scene-root-normalization-v1",
+      "dependencies": [],
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.382394224, -0.050000000000000544, -0.3850187],
+        "max": [0.382394224, 0.8337796, 0.3850187]
+      }
+    },
     {
       "id": "tree-palm-short",
       "upstreamModelId": "tree_palmShort",

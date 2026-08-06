@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vincity.invalid/schemas/world/building-presentation-tile-v1.schema.json",
+  "title": "Vincity canonical building presentation tile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "productKind",
+    "releaseId",
+    "tileId",
+    "coordinateSystem",
+    "ownershipRule",
+    "tileReferenceRule",
+    "canonicalFeatureCount",
+    "placementCount",
+    "assetSelectionRule",
+    "minimumUniformScaleM",
+    "lowConfidenceScaleRule",
+    "lowConfidenceScaleFeatureIds",
+    "assetCatalogueRegistryIds",
+    "placements",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "productKind": { "const": "canonical-building-presentation-input" },
+    "releaseId": { "$ref": "#/$defs/identifier" },
+    "tileId": { "$ref": "#/$defs/identifier" },
+    "coordinateSystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["crs", "localAxes", "origin"],
+      "properties": {
+        "crs": { "const": "EPSG:32649-local" },
+        "localAxes": { "const": "X=east, Y=up, -Z=north" },
+        "origin": { "$ref": "#/$defs/origin" }
+      }
+    },
+    "ownershipRule": { "const": "geometry-vertex-mean-half-open-tile-v1" },
+    "tileReferenceRule": { "const": "canonical-core-intersection-v1" },
+    "canonicalFeatureCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4096
+    },
+    "placementCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4096
+    },
+    "assetSelectionRule": {
+      "const": "kenney-complete-prefab-in-footprint-v2"
+    },
+    "minimumUniformScaleM": { "const": 0.02 },
+    "lowConfidenceScaleRule": {
+      "const": "source-sliver-uniform-prefab-reduction-v1"
+    },
+    "lowConfidenceScaleFeatureIds": {
+      "type": "array",
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/featureId" }
+    },
+    "assetCatalogueRegistryIds": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/registryId" }
+    },
+    "placements": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/placement" }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 192
+    },
+    "featureId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "registryId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 192
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["crs", "eastingM", "northingM"],
+      "properties": {
+        "crs": { "const": "EPSG:32649" },
+        "eastingM": { "type": "number" },
+        "northingM": { "type": "number" }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number", "minimum": -50000, "maximum": 50000 },
+        "y": { "type": "number", "minimum": -1000, "maximum": 1000 },
+        "z": { "type": "number", "minimum": -50000, "maximum": 50000 }
+      }
+    },
+    "assetId": {
+      "enum": [
+        "building-garage",
+        "building-small-a",
+        "building-small-b",
+        "building-small-c",
+        "building-small-d",
+        "commercial:commercial-building-i",
+        "commercial:commercial-building-j",
+        "commercial:commercial-building-k",
+        "commercial:commercial-building-l",
+        "commercial:commercial-building-m",
+        "commercial:commercial-building-n",
+        "commercial:commercial-building-skyscraper-a",
+        "commercial:commercial-building-skyscraper-c",
+        "commercial:commercial-building-skyscraper-e",
+        "industrial:industrial-building-a",
+        "industrial:industrial-building-b",
+        "industrial:industrial-building-c",
+        "industrial:industrial-building-q",
+        "industrial:industrial-building-r",
+        "industrial:industrial-building-s",
+        "industrial:industrial-building-t",
+        "suburban:building-type-a",
+        "suburban:building-type-e",
+        "suburban:building-type-h",
+        "suburban:building-type-l",
+        "suburban:building-type-q",
+        "suburban:building-type-u",
+        "modular:building-sample-house-a",
+        "modular:building-sample-house-b",
+        "modular:building-sample-house-c",
+        "modular:building-sample-tower-a",
+        "modular:building-sample-tower-b",
+        "modular:building-sample-tower-c",
+        "modular:building-sample-tower-d"
+      ]
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instanceId",
+        "assetId",
+        "featureId",
+        "kind",
+        "position",
+        "yawRad",
+        "uniformScale"
+      ],
+      "properties": {
+        "instanceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "assetId": { "$ref": "#/$defs/assetId" },
+        "featureId": { "$ref": "#/$defs/featureId" },
+        "kind": { "const": "building" },
+        "position": { "$ref": "#/$defs/position" },
+        "yawRad": {
+          "type": "number",
+          "minimum": -6.283185307179586,
+          "maximum": 6.283185307179586
+        },
+        "uniformScale": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 12
+        }
+      }
+    }
+  }
+}

@@ -250,6 +250,54 @@ test("a render-tile presentation failure disposes the untrusted container", asyn
   assert.deepEqual(container.calls, ["remove", "dispose"]);
 });
 
+test("tile eviction releases streamed presentation instances and still disposes after cleanup errors", async () => {
+  const first = selected("tile-cleanup-first", 0);
+  const second = selected("tile-cleanup-second", 1);
+  const containers = new Map();
+  const releases = [];
+  let throwOnRelease = false;
+  const streamer = createBabylonRenderTileStreamer({
+    scene: {},
+    manifest,
+    manifestUrl: "manifest.json",
+    maxResident: 1,
+    fetchArtifact: async () => new ArrayBuffer(1),
+    loadContainer: async (_bytes, _scene, product) => {
+      const container = fakeContainer(product.residencyKey);
+      containers.set(product.residencyKey, container);
+      return container;
+    },
+    configureContainer: (_container, product) => () => {
+      releases.push(product.residencyKey);
+      if (throwOnRelease) throw new Error("cleanup failed");
+    },
+  });
+
+  await streamer.setDesiredProducts([first]);
+  await streamer.setDesiredProducts([second]);
+  assert.deepEqual(releases, [first.residencyKey]);
+  assert.deepEqual(containers.get(first.residencyKey).calls, [
+    "add",
+    "remove",
+    "dispose",
+  ]);
+
+  throwOnRelease = true;
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    streamer.dispose();
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.deepEqual(releases, [first.residencyKey, second.residencyKey]);
+  assert.deepEqual(containers.get(second.residencyKey).calls, [
+    "add",
+    "remove",
+    "dispose",
+  ]);
+});
+
 test("failed and stale loads retain the current visible geometry", async () => {
   const initial = selected("tile-initial", 0);
   const failed = selected("tile-failed", 1);

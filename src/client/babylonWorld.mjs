@@ -35,7 +35,7 @@ import {
   createBabylonCuratorVisualPreview,
   fetchVerifiedCuratorVisualCatalogue,
 } from "./babylonCuratorVisualPreview.mjs";
-import { createBabylonVehicleVisualFactory } from "./babylonVehicleVisuals.mjs";
+import { createBabylonVehicleAnchorFactory } from "./babylonVehicleVisuals.mjs";
 import {
   babylonYawFromGridHeading,
   createWorldMovementSession,
@@ -100,8 +100,11 @@ const POINTER_TURN_RADIANS_PER_PX = 0.006;
 const POINTER_PITCH_RADIANS_PER_PX = 0.004;
 const CHECKPOINT_INTERVAL_SECONDS = 0.25;
 const SOLO_RIDER_ID = "solo-player-v1";
-const MAX_RESIDENT_RENDER_TILES = 24;
-const STARTUP_RENDER_TILE_COUNT = 3;
+// The city-scale overview can intersect 44 of the current 512 m products at
+// its widest supported camera radius. Keep a bounded margin above that view so
+// zooming out never cuts visible districts out of the miniature composition.
+const MAX_RESIDENT_RENDER_TILES = 64;
+const STARTUP_RENDER_TILE_COUNT = 1;
 const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_M = 135;
 const DEVELOPMENT_VISUAL_INSPECTION_MAX_RADIUS_M = 530;
 const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_PER_SPAN = 3.5;
@@ -124,10 +127,14 @@ const OVERVIEW_STREAMING_EDGE_INSET_M = 0.001;
 
 SceneLoaderFlags.ShowLoadingScreen = false;
 
+const KENNEY_CITY_PRESENTATION_RECIPES = new Set([
+  "compact-city-diorama@1.0.0",
+  "downtown-corridor-streaming@1.0.0",
+]);
+
 function usesKenneyCityPresentation(manifest) {
-  return (
-    manifest?.recipe?.id === "compact-city-diorama" &&
-    manifest.recipe.version === "1.0.0"
+  return KENNEY_CITY_PRESENTATION_RECIPES.has(
+    `${manifest?.recipe?.id}@${manifest?.recipe?.version}`,
   );
 }
 
@@ -409,11 +416,13 @@ function createWorldLabels({
   const directoryPlaceCandidates = placeLabelCandidates(
     semantic.features ?? [],
   );
-  const placeCandidates = directoryPlaceCandidates.filter(
-    ({ featureId }) =>
-      describeWorldAsset(semantic.features ?? [], featureId)?.targetKind ===
-      "building",
-  );
+  const placeCandidates = enablePlaceSelection
+    ? directoryPlaceCandidates.filter(
+        ({ featureId }) =>
+          describeWorldAsset(semantic.features ?? [], featureId)?.targetKind ===
+          "building",
+      )
+    : directoryPlaceCandidates;
   appendDirectoryItems(
     document.querySelector("[data-world-street-directory]"),
     roadCandidates,
@@ -905,7 +914,7 @@ export async function createBabylonWorld({
   let movementSession;
   let pointRunSession = null;
   let vehicleFleetSession;
-  let vehicleVisualFactory;
+  let vehicleAnchorFactory;
   let kenneyActors = null;
   let ambientTrafficRoutes = Object.freeze([]);
   let cosmeticElapsedSeconds = 0;
@@ -925,6 +934,23 @@ export async function createBabylonWorld({
     canvas.dataset.worldStreamingTileIds = snapshot.residentTileIds.join(",");
     canvas.dataset.worldStreamingActiveLod = snapshot.activeLodIds.join(",");
     worldLabels?.setVisibleTileIds(snapshot.residentTileIds);
+    if (kenneyCityKit) {
+      const kitSnapshot = kenneyCityKit.getSnapshot();
+      canvas.dataset.kenneyCityKitInstanceCount = String(
+        kitSnapshot.instanceCount,
+      );
+      canvas.dataset.kenneyStreamedBuildingInstanceCount = String(
+        kitSnapshot.streamedBuildingInstanceCount ?? 0,
+      );
+      canvas.dataset.kenneyStreamedBuildingFeatureCount = String(
+        kitSnapshot.streamedBuildingFeatureCount ?? 0,
+      );
+      canvas.dataset.kenneyBuildingPresentationErrorCount = String(
+        kitSnapshot.buildingPresentationErrorCount ?? 0,
+      );
+      canvas.dataset.kenneyBuildingReplacementMode =
+        kitSnapshot.buildingReplacementMode ?? "bounded-layout";
+    }
     if (snapshot.lastError) {
       canvas.dataset.worldStreamingLastError = snapshot.lastError.message;
     } else {
@@ -1066,6 +1092,7 @@ export async function createBabylonWorld({
         kenneyCityKit = await createBabylonKenneyCityKit({
           scene,
           semantic,
+          manifestUrl: activeManifestUrl,
           baseUrl: window.location.href,
           presentationRoot: overviewPresentationRoot,
         });
@@ -1079,6 +1106,17 @@ export async function createBabylonWorld({
         canvas.dataset.kenneyCityKitNatureInstanceCount = String(
           kitSnapshot.natureInstanceCount,
         );
+        canvas.dataset.kenneyStreamedBuildingInstanceCount = String(
+          kitSnapshot.streamedBuildingInstanceCount ?? 0,
+        );
+        canvas.dataset.kenneyStreamedBuildingFeatureCount = String(
+          kitSnapshot.streamedBuildingFeatureCount ?? 0,
+        );
+        canvas.dataset.kenneyBuildingPresentationErrorCount = String(
+          kitSnapshot.buildingPresentationErrorCount ?? 0,
+        );
+        canvas.dataset.kenneyBuildingReplacementMode =
+          kitSnapshot.buildingReplacementMode ?? "bounded-layout";
         canvas.dataset.kenneySkyState = kitSnapshot.skyState;
         canvas.dataset.kenneyCityKitTemplateCount = String(
           kitSnapshot.templateCount,
@@ -1106,6 +1144,10 @@ export async function createBabylonWorld({
         canvas.dataset.kenneyCityKitCommit = KENNEY_CITY_KIT_COMMIT;
         canvas.dataset.kenneyCityKitInstanceCount = "0";
         canvas.dataset.kenneyCityKitNatureInstanceCount = "0";
+        canvas.dataset.kenneyStreamedBuildingInstanceCount = "0";
+        canvas.dataset.kenneyStreamedBuildingFeatureCount = "0";
+        canvas.dataset.kenneyBuildingPresentationErrorCount = "1";
+        canvas.dataset.kenneyBuildingReplacementMode = "fallback-shells";
         canvas.dataset.kenneySkyState = "error";
         canvas.dataset.kenneyCityKitTemplateCount = "0";
         canvas.dataset.kenneyVisualGridCellM = "0";
@@ -1120,6 +1162,10 @@ export async function createBabylonWorld({
       canvas.dataset.kenneyCityKitMode = "unavailable";
       canvas.dataset.kenneyCityKitInstanceCount = "0";
       canvas.dataset.kenneyCityKitNatureInstanceCount = "0";
+      canvas.dataset.kenneyStreamedBuildingInstanceCount = "0";
+      canvas.dataset.kenneyStreamedBuildingFeatureCount = "0";
+      canvas.dataset.kenneyBuildingPresentationErrorCount = "0";
+      canvas.dataset.kenneyBuildingReplacementMode = "unavailable";
       canvas.dataset.kenneySkyState = "unavailable";
       canvas.dataset.kenneyCityKitTemplateCount = "0";
       canvas.dataset.kenneyVisualGridCellM = "0";
@@ -1242,7 +1288,7 @@ export async function createBabylonWorld({
       canvas.dataset.curatorVisualErrorCount = "0";
     }
     if (
-      tileIndex.schemaVersion !== 2 ||
+      ![2, 3].includes(tileIndex.schemaVersion) ||
       tileIndex.productKind !== "world-tile-index" ||
       tileIndex.seamValidation?.status !== "pass"
     ) {
@@ -1272,12 +1318,15 @@ export async function createBabylonWorld({
       presentationRoot: overviewPresentationRoot,
       ...(kenneyCityKit
         ? {
-            configureContainer: (container) =>
-              kenneyCityKit.prepareRenderTile(container),
+            configureContainer: (container, product) =>
+              kenneyCityKit.prepareRenderTile(container, product),
           }
         : {}),
       onChange: publishStreamingSnapshot,
     });
+    canvas.dataset.worldStreamingResidentLimit = String(
+      MAX_RESIDENT_RENDER_TILES,
+    );
     const initialSelection = selectWorldTileProducts({
       catalog: productCatalog,
       view: {
@@ -1296,7 +1345,9 @@ export async function createBabylonWorld({
         bounds: renderCatalogBounds,
       },
     });
-    // Decode one concurrent batch around the initial composition. The app
+    // Decode the nearest complete center tile around the initial composition.
+    // A single sidecar-backed tile avoids making first paint wait for several
+    // hundred off-center building instances. The app
     // applies the active camera mode after the first complete city frame; that
     // mode selection schedules the remaining visible overview products.
     const initialProducts = initialSelection.desired.slice(
@@ -1329,17 +1380,20 @@ export async function createBabylonWorld({
     canvas.dataset.worldStreamingStartupResidentCount = String(
       initialStreaming.residentCount,
     );
-    vehicleVisualFactory = createBabylonVehicleVisualFactory(scene, {
+    vehicleAnchorFactory = createBabylonVehicleAnchorFactory(scene, {
       presentationRoot: overviewPresentationRoot,
     });
     for (const vehicle of vehicleFleetSession.state.vehicles) {
-      const visualProfile = WORLD_VEHICLE_ARCHETYPES[vehicle.archetypeId];
-      vehicleVisualFactory.create({
+      const presentationProfile = WORLD_VEHICLE_ARCHETYPES[vehicle.archetypeId];
+      vehicleAnchorFactory.create({
         vehicleId: vehicle.vehicleId,
-        kind: visualProfile.visualKind,
-        variant: visualProfile.visualVariant,
+        kind: presentationProfile.presentationKind,
       });
     }
+    canvas.dataset.vehiclePresentationPolicy = "registered-assets-only";
+    canvas.dataset.generatedVehicleMeshCount = String(
+      vehicleAnchorFactory.generatedMeshCount,
+    );
     ambientTrafficRoutes = createAmbientTrafficRoutes(navigation, {
       vehicleCount: 8,
       seed: `${manifest.releaseId}:${manifest.packId}:ambient-traffic-v1`,
@@ -1352,7 +1406,7 @@ export async function createBabylonWorld({
         scene,
         baseUrl: window.location.href,
         presentationRoot: overviewPresentationRoot,
-        drivableCarVisual: car ? vehicleVisualFactory.get(car.vehicleId) : null,
+        drivableCarAnchor: car ? vehicleAnchorFactory.get(car.vehicleId) : null,
         trafficRoutes: ambientTrafficRoutes,
       });
       const actorSnapshot = kenneyActors.getSnapshot();
@@ -1363,20 +1417,20 @@ export async function createBabylonWorld({
       );
       canvas.dataset.ambientTrafficState = actorSnapshot.state;
       canvas.dataset.ambientTrafficCount = String(actorSnapshot.trafficCount);
-      canvas.dataset.kenneyDrivableCarReplaced = String(
-        actorSnapshot.drivableCarReplaced,
+      canvas.dataset.kenneyDrivableCarAssetBacked = String(
+        actorSnapshot.drivableCarAssetBacked,
       );
     } catch (caught) {
       const error = normalizedError(caught);
       console.error(
-        "Vincity retained safe mock actors after a Kenney actor failure.",
+        "Vincity left optional asset-backed actors unavailable after a Kenney actor failure.",
         error,
       );
       canvas.dataset.kenneyActorState = "error";
       canvas.dataset.kenneyCompanionCount = "0";
       canvas.dataset.ambientTrafficState = "error";
       canvas.dataset.ambientTrafficCount = "0";
-      canvas.dataset.kenneyDrivableCarReplaced = "false";
+      canvas.dataset.kenneyDrivableCarAssetBacked = "false";
       canvas.dataset.kenneyActorLastError = error.message;
     }
     worldLabels = createWorldLabels({
@@ -1404,13 +1458,13 @@ export async function createBabylonWorld({
     const error = normalizedError(caught);
     console.error("Vincity could not load the verified world pack.", error);
     kenneyActors?.dispose();
-    vehicleVisualFactory?.dispose();
+    vehicleAnchorFactory?.dispose();
     buildingSamplePreview?.dispose();
     developmentVisualPreview?.dispose();
     curatorVisualPreview?.dispose();
     scenicBackdrop?.dispose();
-    kenneyCityKit?.dispose();
     renderTiles?.dispose();
+    kenneyCityKit?.dispose();
     scene.dispose();
     engine.dispose();
     throw error;
@@ -1605,7 +1659,7 @@ export async function createBabylonWorld({
     if (!result?.hit || !metadata?.vehicleId) {
       if (selectedVehicleId) {
         clearVehicleSelection();
-        syncVehicleVisuals();
+        syncVehicleAnchors();
         updatePlayerReadout();
       }
       return false;
@@ -1613,7 +1667,7 @@ export async function createBabylonWorld({
     selectedVehicleId = metadata.vehicleId;
     clearPointRun("selected-vehicle");
     canvas.dataset.selectedVehicleId = selectedVehicleId;
-    syncVehicleVisuals();
+    syncVehicleAnchors();
     updatePlayerReadout();
     return true;
   }
@@ -2317,16 +2371,16 @@ export async function createBabylonWorld({
         );
   }
 
-  function syncVehicleVisuals(deltaSeconds = 0) {
+  function syncVehicleAnchors(deltaSeconds = 0) {
     const nearest = nearestVehicleForPlayer();
     for (const vehicle of vehicleFleetSession.state.vehicles) {
-      const visual = vehicleVisualFactory.get(vehicle.vehicleId);
+      const anchor = vehicleAnchorFactory.get(vehicle.vehicleId);
       const pose = movementLocalPose(vehicle, vehicleFleetSession.origin);
       const spawn = vehicleFleetSession.rules.spawns.find(
         ({ vehicleId }) => vehicleId === vehicle.vehicleId,
       );
       const parked = vehicle.occupancy.mode === "parked";
-      visual.update({
+      anchor.update({
         x: pose.x,
         y: pose.y - spawn.position.elevationM,
         z: pose.z,
@@ -2336,7 +2390,7 @@ export async function createBabylonWorld({
         parked,
         interactionAvailable: parked,
       });
-      visual.setHighlighted(
+      anchor.setHighlighted(
         selectedVehicleId === vehicle.vehicleId ||
           (!selectedVehicleId &&
             nearest?.canEnter === true &&
@@ -2574,7 +2628,7 @@ export async function createBabylonWorld({
       canvas.dataset.movementState = result.error.code.includes("collision")
         ? "blocked"
         : "limited";
-      syncVehicleVisuals();
+      syncVehicleAnchors();
       syncActivePlayerCamera();
       updatePlayerReadout();
       return false;
@@ -2584,7 +2638,7 @@ export async function createBabylonWorld({
     checkpointDirty = checkpointDirty || result.events.length > 0;
     canvas.dataset.movementState =
       Math.abs(currentVehicle()?.speedMps || 0) > 1e-6 ? "riding" : "idle";
-    syncVehicleVisuals(
+    syncVehicleAnchors(
       command.type === "vehicle.drive"
         ? vehicleFleetSession.rules.fixedStepSeconds
         : 0,
@@ -2740,7 +2794,7 @@ export async function createBabylonWorld({
     }
     checkpointDirty = true;
     clearInput();
-    syncVehicleVisuals();
+    syncVehicleAnchors();
     syncActivePlayerCamera();
     updatePlayerReadout({ checkpoint: true });
     checkpointDirty = false;
@@ -2767,7 +2821,7 @@ export async function createBabylonWorld({
     clearInput();
     pendingPointerTurnRad = 0;
     streetPitch = 0;
-    syncVehicleVisuals();
+    syncVehicleAnchors();
     syncActivePlayerCamera();
     updatePlayerReadout({
       checkpoint: walkingChanged || fleetChanged || transportChanged,
@@ -3281,7 +3335,7 @@ export async function createBabylonWorld({
   canvas.dataset.overviewMaxRadiusM =
     OVERVIEW_NAVIGATION_DEFAULTS.maxRadiusM.toFixed(2);
   syncOverviewData();
-  syncVehicleVisuals();
+  syncVehicleAnchors();
   syncCosmeticActors();
   syncStreetCamera();
   updatePlayerReadout({
@@ -3332,8 +3386,9 @@ export async function createBabylonWorld({
   return {
     manifest,
     summary: {
-      buildings: semantic.features.filter(({ kind }) => kind === "building")
-        .length,
+      buildings:
+        manifest.coverage?.normalizedFeatureCounts?.building ??
+        semantic.features.filter(({ kind }) => kind === "building").length,
       places: distinctNames(semantic.features, "place"),
       roads: distinctNames(semantic.features, "road"),
       sourceTimestamp: semantic.source.sourceTimestamp,
@@ -3451,13 +3506,13 @@ export async function createBabylonWorld({
       engine.stopRenderLoop(renderFrame);
       worldLabels.dispose();
       kenneyActors?.dispose();
-      vehicleVisualFactory.dispose();
+      vehicleAnchorFactory.dispose();
       buildingSamplePreview?.dispose();
       developmentVisualPreview?.dispose();
       curatorVisualPreview?.dispose();
       scenicBackdrop?.dispose();
-      kenneyCityKit?.dispose();
       renderTiles.dispose();
+      kenneyCityKit?.dispose();
       scene.dispose();
       engine.dispose();
     },

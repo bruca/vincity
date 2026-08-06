@@ -5,15 +5,15 @@ async function selectionModule() {
   return import("../src/client/worldSelection.mjs");
 }
 
-test("every browser mode resolves the current Nha Trang v2 world", async () => {
+test("every browser mode resolves the current Nha Trang v3 corridor", async () => {
   const { CURRENT_WORLD_SELECTION, resolveWorldSelection } =
     await selectionModule();
 
   assert.deepEqual(CURRENT_WORLD_SELECTION, {
     key: "nha-trang",
-    releaseId: "nha-trang-core-v2",
-    packId: "nha-trang-downtown-northwest-preview",
-    manifestUrl: "./worlds/nha-trang-downtown-northwest-preview/manifest.json",
+    releaseId: "nha-trang-downtown-v3",
+    packId: "nha-trang-downtown-corridor-preview",
+    manifestUrl: "./worlds/nha-trang-downtown-corridor-preview/manifest.json",
   });
   assert.equal(Object.isFrozen(CURRENT_WORLD_SELECTION), true);
 

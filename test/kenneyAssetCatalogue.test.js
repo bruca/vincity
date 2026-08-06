@@ -99,12 +99,12 @@ test("the runtime catalogue verifies and namespaces all pinned Kenney registries
   assert.equal(catalogue.schemaVersion, 1);
   assert.equal(catalogue.idConvention, "namespace:sourceAssetId");
   assert.equal(catalogue.registries.length, 12);
-  assert.equal(catalogue.assets.length, 96);
+  assert.equal(catalogue.assets.length, 104);
   assert.equal(
     catalogue.assets.filter(
       ({ mediaType }) => mediaType === "model/gltf-binary",
     ).length,
-    75,
+    83,
   );
   assert.equal(
     catalogue.assets.filter(({ mediaType }) => mediaType === "image/png")

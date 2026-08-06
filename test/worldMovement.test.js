@@ -253,6 +253,29 @@ test("world movement rejects a walk before entering building collision", async (
   assert.equal(malformed.error.code, "invalid_walk_axis");
 });
 
+test("city-scale collision checks only the local conservative grid cell", async () => {
+  const { isLocalPoseWalkable, isSupportedCollisionDocument } =
+    await import("../src/client/worldMovement.mjs");
+  const collision = {
+    schemaVersion: 2,
+    representation: "conservative-building-aabb-grid-v1",
+    cellSizeM: 128,
+    cells: {
+      "0:0": [[10, 10, 20, 20]],
+      "8:8": [[1_024, 1_024, 1_050, 1_050]],
+    },
+  };
+
+  assert.equal(isSupportedCollisionDocument(collision), true);
+  assert.equal(isLocalPoseWalkable({ x: 0, z: 0 }, collision), true);
+  assert.equal(isLocalPoseWalkable({ x: 15, z: 15 }, collision), false);
+  assert.equal(isLocalPoseWalkable({ x: 1_030, z: 1_030 }, collision), false);
+  assert.equal(
+    isSupportedCollisionDocument({ ...collision, cellSizeM: 2_048 }),
+    false,
+  );
+});
+
 test("nearest road orientation uses only named semantic centerlines", async () => {
   const { nearestNamedRoad } = await import("../src/client/worldMovement.mjs");
   const { navigation } = fixture();

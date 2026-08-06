@@ -778,7 +778,7 @@ async function start() {
     } else if (persistence.mode === "local") {
       realmStatus =
         persistence.recoveryStatus === "migrated"
-          ? "Solo Realm: the retired v1 save was migrated safely to v2; location, vehicles, and claims were reset. Map data © OpenStreetMap contributors."
+          ? "Solo Realm: the retired save was migrated safely to v3; location, vehicles, and claims were reset. Map data © OpenStreetMap contributors."
           : "Solo Realm: progress saves in this browser. Map data © OpenStreetMap contributors.";
     }
   }
@@ -829,7 +829,7 @@ async function start() {
     worldContainer.dataset.worldState = "ready";
     const readyLabel = curatorReviewMode
       ? "Curator-review downtown + northwest pack ready"
-      : "Nha Trang v2 miniature city ready";
+      : "Nha Trang v3 downtown corridor ready";
     renderStatus(
       `${readyLabel}: ${world.summary.buildings} buildings, ${world.summary.roads.length} named roads.`,
     );
