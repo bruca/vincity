@@ -31,7 +31,10 @@ import {
   attachWorldTileRenderProducts,
   createWorldTileIndex,
 } from "./worldTiles.mjs";
-import { createBuildingPresentationTileDocuments } from "./buildingPresentationTiles.mjs";
+import {
+  createBuildingPresentationCollisionFootprints,
+  createBuildingPresentationTileDocuments,
+} from "./buildingPresentationTiles.mjs";
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 const JOB_KEYS_V1 = new Set([
@@ -461,29 +464,39 @@ function orderedCells(cells, compareValues = null) {
 }
 
 /**
- * Build the whole-pack v3 collision query document. Buildings retain their
- * admitted outer footprint at declared centimetre precision; the grid is only
- * a deterministic broad phase. Pedestrian corridors use the same normalized
- * navigation centerlines and sourced-or-versioned-inferred widths as the
- * rendered roads.
+ * Build the whole-pack v4 gameplay collision query document from the exact
+ * registered model bounds and transforms used by building presentation. The
+ * canonical source envelopes remain unchanged in source/semantic products;
+ * the grid is only a deterministic broad phase over visible solid parts.
+ * Pedestrian corridors retain the same normalized navigation centerlines and
+ * sourced-or-versioned-inferred widths as the rendered roads.
  */
-export function createCityScaleCollisionDocument(features, origin, roadGraph) {
+export function createCityScaleCollisionDocument(
+  buildingCollisionFootprints,
+  origin,
+  roadGraph,
+) {
   const cellSizeM = 128;
-  const obstacles = features
-    .filter(({ kind }) => kind === "building")
+  const obstacles = [...buildingCollisionFootprints]
     .sort((left, right) => left.id.localeCompare(right.id))
-    .map(({ id, localGeometry }) => {
-      const footprint = localGeometry.map(({ x, z }) => [
-        collisionCoordinate(x),
-        collisionCoordinate(z),
-      ]);
-      const bounds = pairBounds(footprint);
+    .map(({ id, footprints: sourceFootprints }) => {
+      const footprints = sourceFootprints.map((sourceFootprint) =>
+        sourceFootprint.map(({ x, z }) => [
+          collisionCoordinate(x),
+          collisionCoordinate(z),
+        ]),
+      );
+      const bounds = pairBounds(footprints.flat());
       return {
         id,
         bounds: [bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ],
-        footprint,
+        footprints,
       };
     });
+  const presentationPlacementCount = obstacles.reduce(
+    (total, obstacle) => total + obstacle.footprints.length,
+    0,
+  );
   const cells = new Map();
   obstacles.forEach(({ bounds }, obstacleIndex) => {
     addCellReferences(
@@ -541,13 +554,18 @@ export function createCityScaleCollisionDocument(features, origin, roadGraph) {
     );
   }
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     crs: "EPSG:32649-local",
     origin,
-    representation: "building-footprint-grid-v1",
+    representation: "building-presentation-footprints-grid-v1",
     cellSizeM,
     coordinatePrecisionM: COLLISION_COORDINATE_PRECISION_M,
     coordinatePrecisionRule: "decimal-to-fixed-2-v1",
+    presentationRule: "kenney-complete-prefab-in-footprint-v2",
+    presentationCollisionRule: "registered-model-xz-bounds-transformed-v1",
+    sourceEnvelopeRelationship:
+      "each-part-fitted-within-canonical-building-envelope-v1",
+    presentationPlacementCount,
     obstacles,
     cells: orderedCells(cells),
     pedestrianRoadCorridors: {
@@ -558,8 +576,8 @@ export function createCityScaleCollisionDocument(features, origin, roadGraph) {
       cells: orderedCells(corridorCells, compareNumberTuples),
     },
     limitations: [
-      "Building collision preserves admitted outer-footprint shape at declared centimetre precision; source holes excluded during normalization are not reconstructed.",
-      "Pedestrian road corridors are deterministic centerline clearance metadata, not surveyed sidewalks or a pedestrian navmesh.",
+      "Gameplay-solid building parts follow the exact admitted prefab bounds and transforms at declared centimetre precision; canonical source envelopes remain separate geographic evidence.",
+      "Pedestrian road corridors are deterministic centerline metadata, not surveyed sidewalks or a pedestrian navmesh, and never override a visible building part.",
     ],
   };
 }
@@ -875,20 +893,6 @@ export function buildWorldPack({
     features: semanticFeatures,
   };
   const roadGraph = createNavigationGraph(projectedFeatures);
-  const collisionDocument = resolvedRecipe.cityScale
-    ? createCityScaleCollisionDocument(projectedFeatures, origin, roadGraph)
-    : {
-        schemaVersion: 1,
-        crs: "EPSG:32649-local",
-        origin,
-        obstacles: semanticDocument.features
-          .filter(({ kind }) => kind === "building")
-          .map(({ id, localGeometry, properties }) => ({
-            id,
-            footprint: localGeometry,
-            heightM: properties.heightM,
-          })),
-      };
   const navigationDocument = {
     schemaVersion: 1,
     crs: "EPSG:32649-local",
@@ -933,6 +937,26 @@ export function buildWorldPack({
         tileIndex: logicalTileIndex,
       })
     : null;
+  const collisionDocument = buildingPresentationTiles
+    ? createCityScaleCollisionDocument(
+        createBuildingPresentationCollisionFootprints(
+          buildingPresentationTiles,
+        ),
+        origin,
+        roadGraph,
+      )
+    : {
+        schemaVersion: 1,
+        crs: "EPSG:32649-local",
+        origin,
+        obstacles: semanticDocument.features
+          .filter(({ kind }) => kind === "building")
+          .map(({ id, localGeometry, properties }) => ({
+            id,
+            footprint: localGeometry,
+            heightM: properties.heightM,
+          })),
+      };
   const render = createTexturedWorldRenderArtifacts({
     world,
     bounds: job.bounds,
@@ -1063,7 +1087,7 @@ export function buildWorldPack({
               buildingPresentationTiles.lowConfidenceScaleFeatureIds,
             ownershipRule: buildingPresentationTiles.ownershipRule,
             limitations: [
-              "These immutable JSON products are renderer inputs only; canonical render shells remain the verified fallback if admitted art cannot be loaded.",
+              "These immutable JSON products drive both streamed building presentation and schema-4 gameplay collision; a tile whose admitted art fails is rejected rather than shown with mismatched canonical shells.",
             ],
           },
         }
@@ -1198,6 +1222,17 @@ export function buildWorldPack({
     coverage: {
       sourceTimestamp: world.sourceTimestamp,
       normalizedFeatureCounts: world.counts,
+      ...(buildingPresentationTiles
+        ? {
+            buildingPresentation: {
+              canonicalBuildingCount:
+                buildingPresentationTiles.canonicalBuildingCount,
+              placementCount: buildingPresentationTiles.placementCount,
+              collisionFootprintRule:
+                "registered-model-xz-bounds-transformed-v1",
+            },
+          }
+        : {}),
       namedRoads: quality.roads.uniqueNames,
       namedPlaces: quality.places.uniqueNames,
       navigation: quality.navigation,

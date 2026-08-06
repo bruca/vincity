@@ -333,6 +333,109 @@ test("canonical tile lookup uses half-open ownership at internal and outer bound
   );
 });
 
+test("traversal residency covers the full collision envelope at tile edges and corners", async () => {
+  const { createWorldProductCatalog, worldTraversalResidency } =
+    await selectionModule();
+  const catalog = await catalogFrom();
+
+  assert.equal(
+    worldTraversalResidency({
+      catalog,
+      position: point(50, 50),
+      clearanceM: 0.5,
+      residentTileIds: ["tile-center"],
+    }).covered,
+    true,
+  );
+
+  const edge = worldTraversalResidency({
+    catalog,
+    position: point(99.75, 50),
+    clearanceM: 0.5,
+    residentTileIds: ["tile-center"],
+  });
+  assert.equal(edge.covered, false);
+  assert.deepEqual(edge.requiredTileIds, ["tile-center", "tile-east"]);
+  assert.deepEqual(edge.missingTileIds, ["tile-east"]);
+  assert.equal(
+    worldTraversalResidency({
+      catalog,
+      position: point(99.75, 50),
+      clearanceM: 0.5,
+      residentTileIds: ["tile-center", "tile-east"],
+    }).covered,
+    true,
+  );
+
+  const incompleteCorner = worldTraversalResidency({
+    catalog,
+    position: point(99.75, 99.75),
+    clearanceM: 0.5,
+    residentTileIds: ["tile-center", "tile-east", "tile-north"],
+  });
+  assert.equal(incompleteCorner.catalogueCovered, false);
+  assert.equal(incompleteCorner.covered, false);
+
+  const completeInput = fixture();
+  const northeast = tileDefinition(
+    "tile-northeast",
+    bounds(100, 100, 200, 200),
+    ["tile-east", "tile-north"],
+  );
+  completeInput.tileIndex.tiles
+    .find(({ id }) => id === "tile-east")
+    .neighborTileIds.push("tile-northeast");
+  completeInput.tileIndex.tiles
+    .find(({ id }) => id === "tile-north")
+    .neighborTileIds.push("tile-northeast");
+  completeInput.tileIndex.tiles.push(northeast);
+  completeInput.manifest.artifacts.push(
+    ...northeast.products.map((product) => ({
+      id: product.artifactId,
+      mediaType: "model/gltf-binary",
+      digest: `sha256:${SHA256}`,
+      bytes: 10,
+      url: `objects/${product.artifactId}.glb`,
+    })),
+  );
+  const completeCatalog = createWorldProductCatalog(completeInput);
+  const completeCorner = worldTraversalResidency({
+    catalog: completeCatalog,
+    position: point(99.75, 99.75),
+    clearanceM: 0.5,
+    residentTileIds: [
+      "tile-center",
+      "tile-east",
+      "tile-north",
+      "tile-northeast",
+    ],
+  });
+  assert.equal(completeCorner.catalogueCovered, true);
+  assert.equal(completeCorner.covered, true);
+  assert.deepEqual(completeCorner.missingTileIds, []);
+
+  assertCode(
+    () =>
+      worldTraversalResidency({
+        catalog,
+        position: point(50, 50),
+        clearanceM: 0,
+        residentTileIds: [],
+      }),
+    "invalid_world_traversal_residency",
+  );
+  assertCode(
+    () =>
+      worldTraversalResidency({
+        catalog,
+        position: point(50, 50),
+        clearanceM: 0.5,
+        residentTileIds: ["unknown-tile"],
+      }),
+    "invalid_world_traversal_residency",
+  );
+});
+
 test("distance to canonical tile bounds is zero inside and Euclidean outside", async () => {
   const { distanceToWorldTileBounds } = await selectionModule();
   const centerBounds = bounds(0, 0, 100, 100);

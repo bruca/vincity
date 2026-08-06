@@ -551,6 +551,132 @@ export function findWorldTileAtPosition(catalog, position) {
   );
 }
 
+function boundsOverlap(left, right) {
+  return (
+    left.maxEastingM > right.minEastingM &&
+    left.minEastingM < right.maxEastingM &&
+    left.maxNorthingM > right.minNorthingM &&
+    left.minNorthingM < right.maxNorthingM
+  );
+}
+
+function clippedBounds(bounds, clip) {
+  return {
+    minEastingM: Math.max(bounds.minEastingM, clip.minEastingM),
+    minNorthingM: Math.max(bounds.minNorthingM, clip.minNorthingM),
+    maxEastingM: Math.min(bounds.maxEastingM, clip.maxEastingM),
+    maxNorthingM: Math.min(bounds.maxNorthingM, clip.maxNorthingM),
+  };
+}
+
+function rectanglesCoverBounds(bounds, rectangles) {
+  if (rectangles.length === 0) return false;
+  const eastingBreaks = [
+    bounds.minEastingM,
+    bounds.maxEastingM,
+    ...rectangles.flatMap(({ minEastingM, maxEastingM }) => [
+      minEastingM,
+      maxEastingM,
+    ]),
+  ]
+    .sort((left, right) => left - right)
+    .filter(
+      (value, index, values) => index === 0 || value !== values[index - 1],
+    );
+  for (let index = 1; index < eastingBreaks.length; index += 1) {
+    const minEastingM = eastingBreaks[index - 1];
+    const maxEastingM = eastingBreaks[index];
+    if (maxEastingM <= minEastingM) continue;
+    const eastingM = (minEastingM + maxEastingM) / 2;
+    const northingSpans = rectangles
+      .filter(
+        (rectangle) =>
+          rectangle.minEastingM <= eastingM &&
+          rectangle.maxEastingM >= eastingM,
+      )
+      .map(({ minNorthingM, maxNorthingM }) => [minNorthingM, maxNorthingM])
+      .sort(
+        ([leftMinimum, leftMaximum], [rightMinimum, rightMaximum]) =>
+          leftMinimum - rightMinimum || leftMaximum - rightMaximum,
+      );
+    let coveredNorthingM = bounds.minNorthingM;
+    for (const [minNorthingM, maxNorthingM] of northingSpans) {
+      if (minNorthingM > coveredNorthingM) break;
+      coveredNorthingM = Math.max(coveredNorthingM, maxNorthingM);
+      if (coveredNorthingM >= bounds.maxNorthingM) break;
+    }
+    if (coveredNorthingM < bounds.maxNorthingM) return false;
+  }
+  return true;
+}
+
+/**
+ * Proves that an actor's next collision-query envelope is covered by resident
+ * render-tile cores. This keeps whole-release collision from revealing a
+ * building whose verified presentation tile has not reached the scene yet.
+ */
+export function worldTraversalResidency({
+  catalog,
+  position,
+  clearanceM,
+  residentTileIds,
+}) {
+  assertCatalog(catalog);
+  if (
+    !finiteCanonicalPoint(position) ||
+    !Number.isFinite(clearanceM) ||
+    clearanceM <= 0 ||
+    clearanceM > catalog.grid.tileSizeM ||
+    !Array.isArray(residentTileIds) ||
+    new Set(residentTileIds).size !== residentTileIds.length
+  ) {
+    fail(
+      "invalid_world_traversal_residency",
+      "Traversal residency requires a finite position, bounded clearance, and unique resident tile IDs.",
+    );
+  }
+  const tileIds = new Set(catalog.tiles.map(({ id }) => id));
+  if (
+    residentTileIds.some(
+      (tileId) => typeof tileId !== "string" || !tileIds.has(tileId),
+    )
+  ) {
+    fail(
+      "invalid_world_traversal_residency",
+      "Traversal residency may reference only tiles in the selected release.",
+    );
+  }
+  const bounds = {
+    crs: "EPSG:32649",
+    minEastingM: position.eastingM - clearanceM,
+    minNorthingM: position.northingM - clearanceM,
+    maxEastingM: position.eastingM + clearanceM,
+    maxNorthingM: position.northingM + clearanceM,
+  };
+  const requiredTiles = catalog.tiles.filter((tile) =>
+    boundsOverlap(tile.bounds, bounds),
+  );
+  const resident = new Set(residentTileIds);
+  const catalogueRectangles = requiredTiles.map(({ bounds: tileBounds }) =>
+    clippedBounds(tileBounds, bounds),
+  );
+  const residentRectangles = requiredTiles
+    .filter(({ id }) => resident.has(id))
+    .map(({ bounds: tileBounds }) => clippedBounds(tileBounds, bounds));
+  const requiredTileIds = requiredTiles.map(({ id }) => id).sort();
+  const missingTileIds = requiredTileIds.filter((id) => !resident.has(id));
+  const catalogueCovered = rectanglesCoverBounds(bounds, catalogueRectangles);
+  return deepFreeze({
+    schemaVersion: 1,
+    covered:
+      catalogueCovered && rectanglesCoverBounds(bounds, residentRectangles),
+    catalogueCovered,
+    bounds,
+    requiredTileIds,
+    missingTileIds,
+  });
+}
+
 /**
  * Returns the Euclidean distance from a canonical point to a tile AABB.
  * @param {CanonicalPoint} position

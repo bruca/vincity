@@ -1211,7 +1211,7 @@ test("Kenney adapter rejects invalid layouts and cleans partially loaded templat
   assert.deepEqual(revoked, ["blob:texture"]);
 });
 
-test("streamed building tiles deduplicate boundary instances and atomically retain shell fallback", async () => {
+test("streamed building tiles deduplicate boundary instances and reject mismatched shell fallback", async () => {
   const roots = [];
   const fetchedAssetIds = [];
   const catalogue = starterCatalogueFor([
@@ -1344,13 +1344,15 @@ test("streamed building tiles deduplicate boundary instances and atomically reta
   const originalConsoleError = console.error;
   console.error = () => {};
   try {
-    const releaseFallback = await adapter.prepareRenderTile(
-      { meshes: [fallbackMesh] },
-      product("tile-fallback"),
+    await assert.rejects(
+      adapter.prepareRenderTile(
+        { meshes: [fallbackMesh] },
+        product("tile-fallback"),
+      ),
+      /unknown-building/,
     );
     assert.equal(fallbackMesh.visibility, 1);
     assert.equal(adapter.getSnapshot().buildingPresentationErrorCount, 1);
-    releaseFallback();
   } finally {
     console.error = originalConsoleError;
   }

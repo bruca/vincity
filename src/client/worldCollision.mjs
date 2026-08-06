@@ -7,7 +7,10 @@ const COORDINATE_PRECISION_M = 0.01;
 const MAX_COLLISION_OBSTACLES = 100_000;
 const MAX_COLLISION_CELLS = 4_096;
 const MAX_COLLISION_REFERENCES_PER_CELL = 4_096;
-const MAX_COLLISION_FOOTPRINT_POINTS = 4_096;
+const MAX_COLLISION_FOOTPRINT_POINTS = 5;
+const MAX_COLLISION_FOOTPRINTS_PER_OBSTACLE = 4;
+const MAX_COLLISION_PRESENTATION_PLACEMENTS =
+  MAX_COLLISION_OBSTACLES * MAX_COLLISION_FOOTPRINTS_PER_OBSTACLE;
 const MAX_LOCAL_COORDINATE_M = 50_000;
 const MAX_NAVIGATION_NODES = 250_000;
 const MAX_NAVIGATION_EDGES = 250_000;
@@ -159,11 +162,21 @@ function exactCellIndex(actual, expected, compareValues = null) {
   });
 }
 
-function validateObstacleIndex(collision, expectedBuildingCount) {
+function validateObstacleIndex(
+  collision,
+  expectedBuildingCount,
+  expectedPresentationPlacementCount,
+) {
   if (
     !Number.isSafeInteger(expectedBuildingCount) ||
     expectedBuildingCount < 0 ||
     expectedBuildingCount > MAX_COLLISION_OBSTACLES ||
+    !Number.isSafeInteger(expectedPresentationPlacementCount) ||
+    expectedPresentationPlacementCount < expectedBuildingCount ||
+    expectedPresentationPlacementCount >
+      MAX_COLLISION_PRESENTATION_PLACEMENTS ||
+    collision.presentationPlacementCount !==
+      expectedPresentationPlacementCount ||
     !Array.isArray(collision.obstacles) ||
     collision.obstacles.length !== expectedBuildingCount
   ) {
@@ -171,40 +184,54 @@ function validateObstacleIndex(collision, expectedBuildingCount) {
   }
   const ids = new Set();
   const expectedCells = new Map();
+  let actualPresentationPlacementCount = 0;
+  let previousId = null;
   for (let index = 0; index < collision.obstacles.length; index += 1) {
     const obstacle = collision.obstacles[index];
     if (
-      !exactKeys(obstacle, ["id", "bounds", "footprint"]) ||
+      !exactKeys(obstacle, ["id", "bounds", "footprints"]) ||
       typeof obstacle.id !== "string" ||
       obstacle.id.length < 1 ||
       obstacle.id.length > 512 ||
       ids.has(obstacle.id) ||
+      (previousId !== null && previousId.localeCompare(obstacle.id) >= 0) ||
       !Array.isArray(obstacle.bounds) ||
       obstacle.bounds.length !== 4 ||
       !obstacle.bounds.every(isCollisionCoordinate) ||
-      !Array.isArray(obstacle.footprint) ||
-      obstacle.footprint.length < 4 ||
-      obstacle.footprint.length > MAX_COLLISION_FOOTPRINT_POINTS ||
-      obstacle.footprint.some(
-        (point) =>
-          !Array.isArray(point) ||
-          point.length !== 2 ||
-          !point.every(isCollisionCoordinate),
-      )
+      !Array.isArray(obstacle.footprints) ||
+      obstacle.footprints.length < 1 ||
+      obstacle.footprints.length > MAX_COLLISION_FOOTPRINTS_PER_OBSTACLE
     ) {
       return false;
     }
     ids.add(obstacle.id);
-    const first = obstacle.footprint[0];
-    const last = obstacle.footprint.at(-1);
-    if (
-      first[0] !== last[0] ||
-      first[1] !== last[1] ||
-      polygonArea(obstacle.footprint) < COORDINATE_PRECISION_M ** 2
-    ) {
-      return false;
+    previousId = obstacle.id;
+    actualPresentationPlacementCount += obstacle.footprints.length;
+    for (const footprint of obstacle.footprints) {
+      if (
+        !Array.isArray(footprint) ||
+        footprint.length !== 5 ||
+        footprint.length > MAX_COLLISION_FOOTPRINT_POINTS ||
+        footprint.some(
+          (point) =>
+            !Array.isArray(point) ||
+            point.length !== 2 ||
+            !point.every(isCollisionCoordinate),
+        )
+      ) {
+        return false;
+      }
+      const first = footprint[0];
+      const last = footprint.at(-1);
+      if (
+        first[0] !== last[0] ||
+        first[1] !== last[1] ||
+        polygonArea(footprint) < COORDINATE_PRECISION_M ** 2
+      ) {
+        return false;
+      }
     }
-    const bounds = pairBounds(obstacle.footprint);
+    const bounds = pairBounds(obstacle.footprints.flat());
     if (
       obstacle.bounds[0] !== bounds.minX ||
       obstacle.bounds[1] !== bounds.minZ ||
@@ -215,7 +242,10 @@ function validateObstacleIndex(collision, expectedBuildingCount) {
       return false;
     }
   }
-  return exactCellIndex(collision.cells, expectedCells);
+  return (
+    actualPresentationPlacementCount === expectedPresentationPlacementCount &&
+    exactCellIndex(collision.cells, expectedCells)
+  );
 }
 
 function orderedSegment(start, end) {
@@ -340,7 +370,7 @@ function isLegacyCollisionDocument(collision) {
   );
 }
 
-/** Returns true only for legacy documents or fully cross-validated v3 data. */
+/** Returns true only for legacy documents or fully cross-validated v4 data. */
 export function isSupportedCollisionDocument(collision) {
   return (
     isLegacyCollisionDocument(collision) ||
@@ -367,7 +397,8 @@ function collisionSchemaVersion(collision) {
 /**
  * Binds a collision document to the release selected by trusted runtime
  * configuration as well as the manifest recipe. Legacy documents remain
- * available only to legacy packs; a v3 release cannot downgrade to schema 2.
+ * available only to legacy packs; a v3 release cannot downgrade from its
+ * required schema-4 presentation-aligned collision product.
  */
 export function prepareWorldCollisionForSession({
   collision,
@@ -377,12 +408,12 @@ export function prepareWorldCollisionForSession({
 }) {
   if (
     expectedSchemaVersion !== undefined &&
-    ![1, 2, 3].includes(expectedSchemaVersion)
+    ![1, 2, 4].includes(expectedSchemaVersion)
   ) {
     return null;
   }
   const manifestSchemaVersion = manifestRequiresCityScaleCollision(manifest)
-    ? 3
+    ? 4
     : undefined;
   if (
     expectedSchemaVersion !== undefined &&
@@ -398,20 +429,30 @@ export function prepareWorldCollisionForSession({
   ) {
     return null;
   }
-  if (collision?.schemaVersion === 3) {
+  if (collision?.schemaVersion === 4) {
+    const expectedBuildingCount =
+      manifest?.coverage?.normalizedFeatureCounts?.building;
+    const buildingPresentation = manifest?.coverage?.buildingPresentation;
+    if (
+      buildingPresentation?.canonicalBuildingCount !== expectedBuildingCount ||
+      buildingPresentation?.collisionFootprintRule !==
+        "registered-model-xz-bounds-transformed-v1"
+    ) {
+      return null;
+    }
     return prepareWorldCollisionDocument({
       collision,
       origin: manifest?.coordinateSystem?.origin,
       navigation,
-      expectedBuildingCount:
-        manifest?.coverage?.normalizedFeatureCounts?.building,
+      expectedBuildingCount,
+      expectedPresentationPlacementCount: buildingPresentation.placementCount,
     });
   }
   return isLegacyCollisionDocument(collision) ? collision : null;
 }
 
 /**
- * Cross-validates and freezes the v3 collision query against its release and
+ * Cross-validates and freezes the v4 collision query against its release and
  * navigation products. A null result is fail-closed and must not be queried.
  */
 export function prepareWorldCollisionDocument({
@@ -419,11 +460,14 @@ export function prepareWorldCollisionDocument({
   origin,
   navigation,
   expectedBuildingCount,
+  expectedPresentationPlacementCount,
 }) {
   const prepared = preparedCityScaleDocuments.get(collision);
   if (prepared) {
     return prepared.navigation === navigation &&
       prepared.expectedBuildingCount === expectedBuildingCount &&
+      prepared.expectedPresentationPlacementCount ===
+        expectedPresentationPlacementCount &&
       sameOrigin(prepared.origin, origin)
       ? collision
       : null;
@@ -437,18 +481,27 @@ export function prepareWorldCollisionDocument({
       "cellSizeM",
       "coordinatePrecisionM",
       "coordinatePrecisionRule",
+      "presentationRule",
+      "presentationCollisionRule",
+      "sourceEnvelopeRelationship",
+      "presentationPlacementCount",
       "obstacles",
       "cells",
       "pedestrianRoadCorridors",
       "limitations",
     ]) ||
-    collision.schemaVersion !== 3 ||
+    collision.schemaVersion !== 4 ||
     collision.crs !== "EPSG:32649-local" ||
     !sameOrigin(collision.origin, origin) ||
-    collision.representation !== "building-footprint-grid-v1" ||
+    collision.representation !== "building-presentation-footprints-grid-v1" ||
     collision.cellSizeM !== CELL_SIZE_M ||
     collision.coordinatePrecisionM !== COORDINATE_PRECISION_M ||
     collision.coordinatePrecisionRule !== "decimal-to-fixed-2-v1" ||
+    collision.presentationRule !== "kenney-complete-prefab-in-footprint-v2" ||
+    collision.presentationCollisionRule !==
+      "registered-model-xz-bounds-transformed-v1" ||
+    collision.sourceEnvelopeRelationship !==
+      "each-part-fitted-within-canonical-building-envelope-v1" ||
     !Array.isArray(collision.limitations) ||
     collision.limitations.length < 1 ||
     collision.limitations.length > 16 ||
@@ -456,7 +509,11 @@ export function prepareWorldCollisionDocument({
       (entry) =>
         typeof entry !== "string" || entry.length < 1 || entry.length > 1_024,
     ) ||
-    !validateObstacleIndex(collision, expectedBuildingCount) ||
+    !validateObstacleIndex(
+      collision,
+      expectedBuildingCount,
+      expectedPresentationPlacementCount,
+    ) ||
     !validatePedestrianCorridors(collision, navigation)
   ) {
     return null;
@@ -465,6 +522,7 @@ export function prepareWorldCollisionDocument({
   deepFreeze(collision);
   preparedCityScaleDocuments.set(collision, {
     expectedBuildingCount,
+    expectedPresentationPlacementCount,
     navigation,
     origin: deepFreeze({
       crs: origin.crs,
@@ -480,6 +538,8 @@ export const WORLD_COLLISION_LIMITS = deepFreeze({
   coordinatePrecisionM: COORDINATE_PRECISION_M,
   maximumCells: MAX_COLLISION_CELLS,
   maximumFootprintPoints: MAX_COLLISION_FOOTPRINT_POINTS,
+  maximumFootprintsPerObstacle: MAX_COLLISION_FOOTPRINTS_PER_OBSTACLE,
   maximumObstacles: MAX_COLLISION_OBSTACLES,
+  maximumPresentationPlacements: MAX_COLLISION_PRESENTATION_PLACEMENTS,
   maximumReferencesPerCell: MAX_COLLISION_REFERENCES_PER_CELL,
 });

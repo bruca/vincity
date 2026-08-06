@@ -1,6 +1,27 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
+const buildingRegistries = {
+  starter: require("../src/client/public/vendor/kenney/starter-kit-city-builder/asset-registry.json"),
+  commercial: require("../src/client/public/vendor/kenney/city-kit-commercial/asset-registry.json"),
+  industrial: require("../src/client/public/vendor/kenney/city-kit-industrial/asset-registry.json"),
+  suburban: require("../src/client/public/vendor/kenney/city-kit-suburban/asset-registry.json"),
+  modular: require("../src/client/public/vendor/kenney/modular-buildings/asset-registry.json"),
+};
+
+function registeredBounds(assetId) {
+  const separator = assetId.indexOf(":");
+  const namespace = separator < 0 ? "starter" : assetId.slice(0, separator);
+  const sourceAssetId = separator < 0 ? assetId : assetId.slice(separator + 1);
+  const asset = buildingRegistries[namespace].assets.find(
+    ({ id }) => id === sourceAssetId,
+  );
+  return {
+    min: { x: asset.bounds.min[0], z: asset.bounds.min[2] },
+    max: { x: asset.bounds.max[0], z: asset.bounds.max[2] },
+  };
+}
+
 function source(featureId) {
   return {
     registrySourceId: "test-buildings",
@@ -14,6 +35,7 @@ test("building presentation placements are deterministic, complete, and deduplic
   const {
     BUILDING_PRESENTATION_OWNERSHIP_RULE,
     BUILDING_PRESENTATION_TILE_SCHEMA,
+    createBuildingPresentationCollisionFootprints,
     createBuildingPresentationTileDocuments,
   } = await import("../src/world/build/buildingPresentationTiles.mjs");
   const { validateJsonSchema } =
@@ -95,6 +117,42 @@ test("building presentation placements are deterministic, complete, and deduplic
   assert.deepEqual(
     first.documents[0].document.placements,
     first.documents[1].document.placements,
+  );
+  const presentationCollision =
+    createBuildingPresentationCollisionFootprints(first);
+  assert.equal(presentationCollision.length, 1);
+  assert.equal(presentationCollision[0].id, building.id);
+  assert.equal(
+    presentationCollision[0].footprints.length,
+    1,
+    "duplicate boundary references must produce one gameplay-solid part",
+  );
+  const [footprint] = presentationCollision[0].footprints;
+  assert.equal(footprint.length, 5);
+  assert.deepEqual(footprint[0], footprint.at(-1));
+  const placement = first.documents[0].document.placements[0];
+  const bounds = registeredBounds(placement.assetId);
+  const cos = Math.cos(placement.yawRad);
+  const sin = Math.sin(placement.yawRad);
+  const expectedCorners = [
+    [bounds.min.x, bounds.min.z],
+    [bounds.max.x, bounds.min.z],
+    [bounds.max.x, bounds.max.z],
+    [bounds.min.x, bounds.max.z],
+  ].map(([x, z]) => ({
+    x:
+      placement.position.x +
+      x * placement.uniformScale * cos +
+      z * placement.uniformScale * sin,
+    z:
+      placement.position.z -
+      x * placement.uniformScale * sin +
+      z * placement.uniformScale * cos,
+  }));
+  assert.deepEqual(
+    footprint,
+    [...expectedCorners, { ...expectedCorners[0] }],
+    "collision must use the exact renderer-compatible registered-bounds transform",
   );
   assert.ok(first.documents[0].document.placements[0].uniformScale >= 0.02);
   assert.equal(

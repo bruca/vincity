@@ -37,6 +37,7 @@
     "validate:licenses": "node scripts/validate-software-licenses.js",
     "validate:data": "node scripts/validate-data-sources.js",
     "validate:skills": "node scripts/validate-skills.js",
+    "validate:static-client": "node scripts/validate-static-client.mjs",
     "validate:workflows": "node scripts/validate-workflows.js",
     "verify": "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage",
     "check": "npm run verify && npm run build"

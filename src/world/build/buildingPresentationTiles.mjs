@@ -222,6 +222,107 @@ function assertInput({ releaseId, origin, features, tileIndex }) {
   }
 }
 
+function samePlacement(left, right) {
+  return (
+    left.instanceId === right.instanceId &&
+    left.assetId === right.assetId &&
+    left.featureId === right.featureId &&
+    left.kind === right.kind &&
+    left.position.x === right.position.x &&
+    left.position.y === right.position.y &&
+    left.position.z === right.position.z &&
+    left.yawRad === right.yawRad &&
+    left.uniformScale === right.uniformScale
+  );
+}
+
+function visiblePlacementFootprint(placement) {
+  const asset = BUILDING_ASSET_BOUNDS[placement.assetId];
+  if (!asset) {
+    fail(
+      "invalid_building_presentation_collision_asset",
+      `Building placement ${placement.instanceId} has no registered model bounds.`,
+    );
+  }
+  const cos = Math.cos(placement.yawRad);
+  const sin = Math.sin(placement.yawRad);
+  const corners = [
+    [asset.min.x, asset.min.z],
+    [asset.max.x, asset.min.z],
+    [asset.max.x, asset.max.z],
+    [asset.min.x, asset.max.z],
+  ].map(([x, z]) => {
+    const scaledX = x * placement.uniformScale;
+    const scaledZ = z * placement.uniformScale;
+    return {
+      x: placement.position.x + scaledX * cos + scaledZ * sin,
+      z: placement.position.z - scaledX * sin + scaledZ * cos,
+    };
+  });
+  return [...corners, { ...corners[0] }];
+}
+
+/**
+ * Derive immutable gameplay-solid footprints from the exact registered model
+ * bounds and transforms used by the streamed presentation. Canonical source
+ * envelopes remain unchanged; this is a release-owned gameplay layer.
+ */
+export function createBuildingPresentationCollisionFootprints(tileSet) {
+  if (
+    !tileSet ||
+    tileSet.productKind !== "building-presentation-tile-set" ||
+    !Number.isSafeInteger(tileSet.canonicalBuildingCount) ||
+    !Number.isSafeInteger(tileSet.placementCount) ||
+    !Array.isArray(tileSet.documents)
+  ) {
+    fail(
+      "invalid_building_presentation_collision_input",
+      "Presentation collision requires one validated building tile set.",
+    );
+  }
+  const placementsById = new Map();
+  for (const entry of tileSet.documents) {
+    for (const placement of entry?.document?.placements ?? []) {
+      const previous = placementsById.get(placement.instanceId);
+      if (previous && !samePlacement(previous, placement)) {
+        fail(
+          "conflicting_building_presentation_collision_placement",
+          `Building placement ${placement.instanceId} has conflicting tile references.`,
+        );
+      }
+      if (!previous) placementsById.set(placement.instanceId, placement);
+    }
+  }
+  if (placementsById.size !== tileSet.placementCount) {
+    fail(
+      "incomplete_building_presentation_collision",
+      "Presentation collision did not recover every unique building placement.",
+    );
+  }
+  const footprintsByFeatureId = new Map();
+  for (const placement of [...placementsById.values()].sort((left, right) =>
+    left.instanceId.localeCompare(right.instanceId),
+  )) {
+    if (!footprintsByFeatureId.has(placement.featureId)) {
+      footprintsByFeatureId.set(placement.featureId, []);
+    }
+    footprintsByFeatureId
+      .get(placement.featureId)
+      .push(visiblePlacementFootprint(placement));
+  }
+  if (footprintsByFeatureId.size !== tileSet.canonicalBuildingCount) {
+    fail(
+      "incomplete_building_presentation_collision",
+      "Presentation collision must cover every canonical building identity.",
+    );
+  }
+  return deepFreeze(
+    [...footprintsByFeatureId.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([id, footprints]) => ({ id, footprints })),
+  );
+}
+
 /**
  * Assign each canonical building to exactly one streamed tile. The compact
  * document is renderer input only: geometry, identity, source provenance, and
@@ -402,7 +503,7 @@ export function createBuildingPresentationTileDocuments(input) {
           ).sort(),
           placements,
           limitations: [
-            "Every placement was deterministically fitted inside its canonical source envelope during the reproducible world build; it does not replace geographic geometry, collision, identity, metrics, or provenance.",
+            "Every placement was deterministically fitted inside its canonical source envelope during the reproducible world build; its registered bounds define a release-owned gameplay-solid part without replacing geographic geometry, identity, metrics, or provenance.",
             "Boundary-crossing placements may be referenced by adjacent core tiles; the renderer deduplicates immutable instance IDs while either tile remains resident.",
             "A real-world building use or business observation does not imply endorsement, ownership, or permanent parcel identity.",
           ],

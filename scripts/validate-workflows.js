@@ -289,10 +289,24 @@ const requiredPagesBuildCommands = [
   "npm run verify",
   "npm run world:build",
   "npm run build:client:from-verified-world",
+  "npm run validate:static-client",
 ];
+const pagesDeploy = pagesWorkflow.jobs?.deploy;
+const pagesSmoke = pagesWorkflow.jobs?.smoke;
+const pagesPackageStep = pagesBuild?.steps?.find(
+  ({ run }) => run === "npm run build:client:from-verified-world",
+);
+const pagesSmokeStep = pagesSmoke?.steps?.find(
+  ({ run }) => run === "node scripts/verify-pages-deployment.mjs",
+);
+const pagesSmokeNode = pagesSmoke?.steps?.find((step) =>
+  step.uses?.startsWith("actions/setup-node@"),
+);
 if (
   packageScripts?.verify !== REQUIRED_VERIFY_SCRIPT ||
   packageScripts?.check !== "npm run verify && npm run build" ||
+  packageScripts?.["validate:static-client"] !==
+    "node scripts/validate-static-client.mjs" ||
   packageScripts?.["build:client"] !==
     "npm run world:build && npm run build:client:from-verified-world" ||
   packageScripts?.["build:client:from-verified-world"] !==
@@ -303,10 +317,19 @@ if (
     (command, index) => pagesBuildCommands[index + 1] !== command,
   ) ||
   pagesBuildCommands.length !== requiredPagesBuildCommands.length + 1 ||
-  pagesBuildCommands[0] !== "npm ci"
+  pagesBuildCommands[0] !== "npm ci" ||
+  pagesPackageStep?.env?.VINCITY_DEPLOY_REVISION !== "${{ github.sha }}" ||
+  pagesDeploy?.needs !== "build" ||
+  pagesDeploy?.outputs?.page_url !==
+    "${{ steps.deployment.outputs.page_url }}" ||
+  pagesSmoke?.needs !== "deploy" ||
+  pagesSmoke?.["timeout-minutes"] < 5 ||
+  String(pagesSmokeNode?.with?.["node-version"]) !== "24" ||
+  pagesSmokeStep?.env?.PAGES_URL !== "${{ needs.deploy.outputs.page_url }}" ||
+  pagesSmokeStep?.env?.VINCITY_DEPLOY_REVISION !== "${{ github.sha }}"
 ) {
   throw new Error(
-    "The package scripts and pages.yml:build must retain the full verification gate, install with npm ci, build the v3 world exactly once, and package that verified closure in separately timed steps with a 30-minute city-scale timeout.",
+    "The package scripts and pages.yml must retain the full verification gate, build v3 exactly once, validate the static artifact, deploy it, and smoke-test the reported Pages URL under the pinned Node major.",
   );
 }
 

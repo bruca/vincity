@@ -43,9 +43,9 @@ const TARGET_TREE_TEMPLATE_SCALE_M = KENNEY_VISUAL_GRID_CELL_M;
 const TARGET_STREETLIGHT_TEMPLATE_SCALE_M = KENNEY_VISUAL_GRID_CELL_M;
 const MIN_TEMPLATE_SCALE_M = 0.35;
 // A handful of source building slivers are smaller than the general prop
-// floor. They remain canonical collision/geometry exceptions, but a complete
-// prefab may still be uniformly reduced inside them instead of exposing the
-// old façade shell in an otherwise asset-dressed tile.
+// floor. Their canonical geometry remains unchanged, but a complete prefab may
+// still be uniformly reduced inside them and its exact admitted bounds become
+// the release-owned gameplay-solid part.
 const MIN_BUILDING_TEMPLATE_SCALE_M = 0.02;
 const FIT_MARGIN = 0.94;
 const GEOMETRY_EPSILON = 1e-7;

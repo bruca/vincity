@@ -62,20 +62,21 @@ missing attributes remain in the build report. OSM continues to own
 road/street names and place/occupancy observations. No source is silently
 preferred merely because it has more features.
 
-Canonical semantic, collision, and street-detail products remain in metres.
-The v3 runtime collision product preserves each admitted outer-footprint shape
-as `[x,z]` pairs quantized to a declared 0.01 m precision; this query encoding
-does not alter the lossless WGS84 normalized source layer or canonical feature
-identity. Its 128 m cells contain only broad-phase obstacle references. A
-separate clearance grid derives from the same pedestrian centerlines and
-sourced-or-versioned-inferred road widths used by navigation and rendering.
-Compact low-poly archetypes, Kenney CC0 cosmetic components, and an isometric
-overview are replaceable presentation. V3 deterministically fits those
-components inside every canonical building envelope at build time and publishes
-the transforms as per-tile sidecars. The sidecars do not turn a procedural roof,
-window, colour, scale, or inferred height into a real-world observation. The 13
-source slivers needing sub-0.35 visual scale are explicitly reported as
-low-confidence presentation exceptions rather than altered geography.
+Canonical semantic/source geometry and street-detail metrics remain in metres.
+The v3 schema-4 runtime collision product is a separate release-owned gameplay
+layer. It groups one to four closed `[x,z]` rings under each canonical building
+ID, derived from exact pinned model-local X/Z bounds and the same position, yaw,
+and uniform scale published in the building-presentation sidecars. Rings and
+aggregate bounds are quantized to a declared 0.01 m precision; this encoding
+does not alter the lossless WGS84 normalized source envelope or canonical
+feature identity. Its 128 m cells contain only broad-phase obstacle references.
+A separate clearance grid derives from the same pedestrian centerlines and
+sourced-or-versioned-inferred road widths used by navigation and rendering, but
+it never makes a visible building part walk-through. Compact low-poly
+archetypes, Kenney CC0 components, and an isometric overview remain generated
+presentation rather than geographic truth. The 13 source slivers needing
+sub-0.35 visual scale are explicitly reported as low-confidence presentation
+exceptions rather than altered geography.
 
 ### 3.2 Archived licensed-street-imagery experiment
 
@@ -263,21 +264,22 @@ evidence rather than being hidden by procedural art.
 
 The measured build emits 114 populated 512 m `street-lod0` GLBs and no
 monolithic `render-glb`. Those render artifacts total 81,817,908 bytes (about
-81.8 MB). Another 114 building-presentation sidecars total 10,669,352 bytes
+81.8 MB). Another 114 building-presentation sidecars total 10,675,280 bytes
 and cover all 30,307 canonical buildings with 30,806 unique Kenney placements.
-The schema-3 whole-pack collision artifact is 7,887,271 raw bytes. It indexes
-30,307 admitted outer footprints at 0.01 m precision and includes 12,928
-deduplicated pedestrian centerline-clearance segments. The complete admitted
+The schema-4 whole-pack collision artifact is 7,527,163 raw bytes. It indexes
+30,806 admitted visible model parts under 30,307 canonical building IDs at
+0.01 m precision and includes 12,928 deduplicated pedestrian centerline
+segments. The complete admitted
 road graph contains 11,278 nodes and 12,928 pedestrian edges; the bounded
 router consumes the full graph but routes only inside the component reachable
 from its start and does not infer missing cross-component connections. This is
 not a pedestrian navmesh, surveyed sidewalk layer, or tiled collision product.
 
-The manifest catalogues 235 artifacts totalling 112,995,678 bytes before the
+The manifest catalogues 235 artifacts totalling 112,641,556 bytes before the
 manifest itself, so the complete corridor exceeds the current 64 MiB offline-
 pack cap and remains an online streamed set. Its deterministic serialized
 manifest SHA-256 is
-`b659fdb2ca0282f1d217af9333522ff82378537465a88a509af3d17cb34da3a7`.
+`9d8c70de3361f3c7f91aaa0dc8bc84b1a05b2ad7fdbbd834d04cc4e1a26b7e6d`.
 These sizes and hashes are deterministic build evidence, not a licence or
 publication approval.
 

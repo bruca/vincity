@@ -276,7 +276,7 @@ test("city-scale collision checks only the local conservative grid cell", async 
   );
 });
 
-test("footprint collision keeps empty bounding-box corners and pedestrian roads walkable", async () => {
+test("presentation collision admits visible gaps and blocks exact model edges", async () => {
   const {
     isLocalPoseWalkable,
     isSupportedCollisionDocument,
@@ -309,23 +309,37 @@ test("footprint collision keeps empty bounding-box corners and pedestrian roads 
     },
   };
   const collisionDocument = () => ({
-    schemaVersion: 3,
+    schemaVersion: 4,
     crs: "EPSG:32649-local",
     origin: { ...origin },
-    representation: "building-footprint-grid-v1",
+    representation: "building-presentation-footprints-grid-v1",
     cellSizeM: 128,
     coordinatePrecisionM: 0.01,
     coordinatePrecisionRule: "decimal-to-fixed-2-v1",
+    presentationRule: "kenney-complete-prefab-in-footprint-v2",
+    presentationCollisionRule: "registered-model-xz-bounds-transformed-v1",
+    sourceEnvelopeRelationship:
+      "each-part-fitted-within-canonical-building-envelope-v1",
+    presentationPlacementCount: 2,
     obstacles: [
       {
-        id: "rotated-building",
+        id: "two-part-building",
         bounds: [-2, -2, 2, 2],
-        footprint: [
-          [0, -2],
-          [2, 0],
-          [0, 2],
-          [-2, 0],
-          [0, -2],
+        footprints: [
+          [
+            [-2, -2],
+            [-0.6, -2],
+            [-0.6, 2],
+            [-2, 2],
+            [-2, -2],
+          ],
+          [
+            [0.6, -2],
+            [2, -2],
+            [2, 2],
+            [0.6, 2],
+            [0.6, -2],
+          ],
         ],
       },
     ],
@@ -354,6 +368,7 @@ test("footprint collision keeps empty bounding-box corners and pedestrian roads 
       origin,
       navigation,
       expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
     }),
     collision,
   );
@@ -364,29 +379,54 @@ test("footprint collision keeps empty bounding-box corners and pedestrian roads 
       origin: { ...origin, eastingM: origin.eastingM + 1 },
       navigation,
       expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
     }),
     null,
     "a prepared snapshot cannot be rebound to another release origin",
   );
   assert.equal(
-    isLocalPoseWalkable({ x: 1.8, z: 1.8 }, collision, 0),
+    isLocalPoseWalkable({ x: 0, z: 0 }, collision),
     true,
-    "the empty corner of the broad-phase bounds must remain open",
+    "the visible gap between two model parts must remain open",
   );
   assert.equal(
-    isLocalPoseWalkable({ x: 0, z: 0.5 }, collision),
-    true,
-    "a source-derived pedestrian road corridor wins an overlapping building conflict",
+    isLocalPoseWalkable({ x: 0, z: 0 }, collision, 0.61),
+    false,
+    "a gap narrower than the player diameter must remain blocked",
   );
-  assert.equal(isLocalPoseWalkable({ x: 0, z: 1.7 }, collision), false);
+  assert.equal(
+    isLocalPoseWalkable({ x: -1, z: 0 }, collision),
+    false,
+    "a road corridor must never allow walking through a visible model",
+  );
+  assert.equal(
+    isLocalPoseWalkable({ x: 0.2, z: 0 }, collision),
+    false,
+    "the player circle must collide before its centre crosses a model edge",
+  );
   assert.equal(
     prepareWorldCollisionDocument({
       collision: { ...collisionDocument(), cells: {} },
       origin,
       navigation,
       expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
     }),
     null,
+  );
+  assert.equal(
+    prepareWorldCollisionDocument({
+      collision: {
+        ...collisionDocument(),
+        presentationPlacementCount: 1,
+      },
+      origin,
+      navigation,
+      expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
+    }),
+    null,
+    "the collision catalogue cannot omit a visible placement",
   );
   assert.equal(
     prepareWorldCollisionDocument({
@@ -397,6 +437,7 @@ test("footprint collision keeps empty bounding-box corners and pedestrian roads 
       origin,
       navigation,
       expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
     }),
     null,
   );
@@ -414,6 +455,7 @@ test("footprint collision keeps empty bounding-box corners and pedestrian roads 
       origin,
       navigation,
       expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
     }),
     null,
   );
@@ -425,6 +467,7 @@ test("footprint collision keeps empty bounding-box corners and pedestrian roads 
       origin,
       navigation,
       expectedBuildingCount: 1,
+      expectedPresentationPlacementCount: 2,
     }),
     null,
     "forged clearance that is not bound to the navigation width fails closed",
@@ -487,7 +530,7 @@ test("world movement validates pack contracts and spawn collision", async () => 
   });
 });
 
-test("v3 movement rejects a legacy collision-schema downgrade", async () => {
+test("v3 movement requires presentation-aligned collision schema 4", async () => {
   const { createWorldMovementSession } =
     await import("../src/client/worldMovement.mjs");
   const collision = {
@@ -510,7 +553,7 @@ test("v3 movement rejects a legacy collision-schema downgrade", async () => {
     () =>
       createWorldMovementSession({
         ...fixture({ collision }),
-        expectedCollisionSchemaVersion: 3,
+        expectedCollisionSchemaVersion: 4,
       }),
     { code: "invalid_world_movement_input" },
   );

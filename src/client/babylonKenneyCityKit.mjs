@@ -1565,15 +1565,20 @@ export async function createBabylonKenneyCityKit({
           };
         } catch (caught) {
           buildingPresentationErrorCount += 1;
+          if (typeof product?.residencyKey === "string") {
+            streamedTileInstances.delete(product.residencyKey);
+          }
           releaseStreamedInstanceIds(tileInstanceIds);
-          // Canonical shell meshes remain visible as an atomic, source-backed
-          // fallback for this tile. Cosmetic art failure must not remove city
-          // geometry or make movement/collision disagree with the renderer.
+          cleanupTrackedMeshes();
+          // A schema-4 release owns presentation-sized gameplay collision.
+          // Reject this candidate tile so the streamer retains its prior
+          // resident tile rather than exposing larger canonical shells that
+          // would disagree with the immutable gameplay-solid footprints.
           console.error(
-            "Vincity retained canonical building shells for one render tile.",
+            "Vincity rejected a render tile whose building presentation failed.",
             normalizedError(caught),
           );
-          return cleanupTrackedMeshes;
+          throw normalizedError(caught);
         }
       })();
     },

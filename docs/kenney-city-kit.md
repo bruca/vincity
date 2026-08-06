@@ -105,17 +105,21 @@ authorize an asset to invent or reshape a geographic feature.
 
 ## Geographic and cosmetic responsibilities
 
-| Concern                                                  | Authority                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------ |
-| Road geometry and names                                  | Registered OpenStreetMap snapshot and deterministic world build    |
-| Building footprints, dimensions, and height evidence     | OSM-first Overture semantic products and versioned inference rules |
-| Beach geometry                                           | Registered OSM `natural=beach` polygon                             |
-| Sea continuation and mountain silhouettes                | Presentation-only scenery; not geographic truth                    |
-| Selection, walking, vehicles, and collision              | Canonical semantic, navigation, and collision products             |
-| Compact façades, roofs, trees, and palette in both views | Renderer-only Kenney instances                                     |
+| Concern                                                  | Authority                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Road geometry and names                                  | Registered OpenStreetMap snapshot and deterministic world build           |
+| Building footprints, dimensions, and height evidence     | OSM-first Overture semantic products and versioned inference rules        |
+| Beach geometry                                           | Registered OSM `natural=beach` polygon                                    |
+| Sea continuation and mountain silhouettes                | Presentation-only scenery; not geographic truth                           |
+| Selection, walking, vehicles, and collision              | Vincity semantic/navigation products and release-owned schema-4 collision |
+| Compact façades, roofs, trees, and palette in both views | Renderer-only Kenney instances                                            |
 
-Kenney assets have `geographicTruth: false` and `collision: "none"`. Their
-native dimensions are upstream grid units, not metres surveyed in Nha Trang.
+Kenney assets have `geographicTruth: false` and `collision: "none"`: the GLBs
+do not contain or execute an authoritative collider. Their exact registered
+model-local X/Z bounds nevertheless become deterministic inputs to Vincity's
+separate schema-4 gameplay proxy after the world builder applies the admitted
+sidecar position, yaw, and uniform scale. Native dimensions are upstream grid
+units, not metres surveyed in Nha Trang.
 The deterministic layout chooses a coherent generic building family, applies
 only uniform scaling up to one-and-a-half 8-metre visual grid cells, and fits
 each complete model's ground footprint inside one source-derived building
@@ -123,7 +127,9 @@ envelope. The
 12-metre ceiling applies only to building templates: pavement, greenery, palms,
 and street furniture remain on the eight-metre cosmetic grid. This reduces the
 false empty inset created by undersized art without moving a building centroid,
-road, label, selection envelope, or collision boundary.
+road, label, selection envelope, or canonical source boundary. ADR 0003 makes
+the remaining genuinely visible inset traversable instead of overloading the
+larger source envelope as close-range collision.
 
 V3 performs this fit once in `world-builder` for all 30,307 canonical building
 footprints, rather than fitting only the 4,096-feature semantic browser sample.
@@ -139,8 +145,9 @@ from the same Kenney silhouette family as a bounded horizontal compound: two
 components from 900 m², three from
 1,800 m², and four from 3,000 m². The polygon fitter may emit fewer when a
 component cannot fit. Every component keeps the same canonical feature ID,
-uniform scale, façade axis, and collision-free cosmetic role; the slot exists
-only in its renderer instance ID. Secondary models may be at most five per cent
+uniform scale, and façade axis. Its renderer instance ID also maps to one
+release-owned gameplay-solid part without implying a separate real building.
+Secondary models may be at most five per cent
 wider or deeper than the primary; model-width spacing and a final per-model
 polygon fit keep their native ground rectangles from intersecting or leaving
 the source envelope. Compatible variation avoids visibly cloning one finished
@@ -152,12 +159,13 @@ walkable courtyards.
 
 The layout deliberately does not repeat or stack a complete model as floors
 because each model already contains a finished slab, façade, and roof.
-Canonical source or inferred height remains available in the semantic building
-and collision records. Tree and
+Canonical source or inferred height remains available in semantic and quality
+records; the presentation collision product does not claim a surveyed height.
+Tree and
 palm placements remain bounded to source-derived green-space polygons; a palm
 also requires bounded proximity to the source road named `Trần Phú` or its
 English name `Tran Phu`. These placements cannot move a footprint, rename a
-road, change a collision boundary, or make a generic façade a representation
+road, change building collision, or make a generic façade a representation
 of the real building.
 
 The overview uses a 20° perspective lens, 45° yaw, approximately 35°
@@ -196,15 +204,18 @@ between views.
 ## Runtime flow
 
 1. `world-builder` turns the pinned map snapshot into immutable semantic,
-   collision, navigation, and tiled render products in EPSG:32649 local metres.
+   navigation, and tiled render products in EPSG:32649 local metres, fits the
+   admitted building presentation, then derives schema-4 gameplay-solid rings
+   from those exact registered model bounds and transforms.
 2. The v2 curator pack uses the bounded `compact-city-diorama@1.0.0` layout.
    The normal v3 `downtown-corridor-streaming@1.0.0` build additionally emits
    one immutable building-presentation sidecar for each of its 114 render
    tiles. Each sidecar binds canonical feature IDs to deterministic fitted
    Kenney transforms and the exact five admitted building registries.
-3. The pure renderer-neutral layout emits only presentation descriptors. It
-   does not mutate semantic data, geometry, collision, navigation, names, or
-   provenance.
+3. The pure renderer-neutral layout emits presentation descriptors. It does
+   not mutate source geometry, semantic facts, navigation, names, or
+   provenance. The builder deterministically derives the separate release-owned
+   collision proxy from those descriptors as specified by ADR 0003.
 4. The adapter first verifies every pinned same-origin registry. V3 then
    verifies the texture dependencies shared by the bounded admitted building
    set and loads the non-building templates emitted by the initial
@@ -227,22 +238,27 @@ between views.
    parsed twice. Stable instance IDs and reference counts likewise prevent a
    boundary-crossing building from being duplicated while adjacent tiles
    overlap, and final tile eviction disposes its instances. The instances are
-   not pickable and do not participate in collision. Source-backed labels
+   not pickable and do not use Babylon mesh collision; the independently built
+   schema-4 rings carry the matching gameplay result. Source-backed labels
    remain active.
 6. After every placement for a resident v3 tile has been verified and
    instantiated, only that tile's superseded procedural building materials are
    hidden. Roads, trees, street furniture, labels, collision, and navigation
-   remain canonical. Missing, malformed, mismatched, or unloadable presentation
-   data leaves the complete procedural building shells visible atomically; it
-   never produces a partly erased city. The bounded v2 curator layout keeps its
+   remain immutable release products. Missing, malformed, mismatched, or
+   unloadable presentation data rejects the candidate v3 tile so a prior
+   resident tile can remain; failure for the required startup tile fails world
+   readiness rather than exposing a larger shell with smaller collision.
+   Before a schema-4 walking or vehicle translation, the actor's collision
+   radius plus one maximum fixed step must be covered by resident tile cores.
+   Missing edge and corner tiles are prioritized while translation waits; held
+   input and point-run resume after they become resident. The bounded v2
+   curator layout keeps its
    existing all-at-once replacement behavior.
    Close overview also hides the broad procedural ground to expose the tabletop
    edge; Street 3D restores that ground and disables the broad pavement/grass
    cells so traversal never opens onto the clear-color void or renders
    coplanar road surfaces. Other exact Kenney instances remain enabled in both
-   modes. If verification or loading fails before activation, Vincity keeps the
-   canonical procedural shells instead of showing a partial cosmetic
-   replacement.
+   modes. The v3 path never admits a partial cosmetic replacement.
 
 Built preview and production service workers discover the pack registries
 rather than keeping a second hard-coded asset list. Every registered asset,
@@ -318,7 +334,9 @@ URL. A new asset or upstream revision needs one coherent admission change:
 3. Inspect the GLB and every external resource. Record exact bytes, SHA-256,
    media type, local bounds, dependencies, intended archetype, and licence in
    the pack's `asset-registry.json`. Keep `geographicTruth: false` and
-   `collision: "none"` for this cosmetic adapter.
+   `collision: "none"` for the GLB itself. If a model participates in v3
+   building presentation, verify that its exact registered X/Z bounds also pass
+   the deterministic schema-4 proxy tests.
 4. Add an exact runtime descriptor only when the layout actually needs the
    asset. Update its native bounds and deterministic placement rule without
    stretching it non-uniformly or moving canonical geography. A surface,
@@ -352,10 +370,11 @@ release plus review.
 - Retro Urban models are modular parts and are not treated as complete
   buildings. The Isometric Tiles Buildings pack is 2D and is intentionally not
   loaded into the Babylon 3D world.
-- The Kenney layer is shared by close overview and Street 3D. Collision,
-  navigation, vehicles, road geometry, labels, and curator-only asset review remain
-  independent Vincity world products rather than being inferred from cosmetic
-  model meshes.
+- The Kenney layer is shared by close overview and Street 3D. Collision remains
+  an independent immutable Vincity product derived offline from pinned bounds
+  and admitted transforms, never from runtime Babylon mesh inspection.
+  Navigation, vehicles, road geometry, labels, and curator-only asset review
+  remain independent world products.
 - The daylight dome is fixed stylized art, not a live weather or time-of-day
   system and not evidence of actual Nha Trang conditions.
 - Source data can omit heights, levels, roofs, and use. Documented inference

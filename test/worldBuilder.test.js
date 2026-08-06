@@ -719,7 +719,7 @@ test("world builder entrypoint rejects source provenance that differs from the r
   await assert.rejects(run(invalidJobPath), /approved registry record: path/);
 });
 
-test("city-scale collision indexes footprint shape and deduplicated pedestrian clearance", async () => {
+test("city-scale collision indexes presentation parts and deduplicated pedestrian metadata", async () => {
   const { createCityScaleCollisionDocument } =
     await import("../src/world/build/worldBuilder.mjs");
   const origin = {
@@ -728,27 +728,36 @@ test("city-scale collision indexes footprint shape and deduplicated pedestrian c
     northingM: 1_353_000,
     elevationM: 0,
   };
-  const buildings = [
+  const buildingCollisionFootprints = [
     {
       id: "building-z",
-      kind: "building",
-      localGeometry: [
-        { x: -4, z: 0 },
-        { x: 0, z: -4 },
-        { x: 4, z: 0 },
-        { x: 0, z: 4 },
-        { x: -4, z: 0 },
+      footprints: [
+        [
+          { x: -4, z: -2 },
+          { x: -1, z: -2 },
+          { x: -1, z: 2 },
+          { x: -4, z: 2 },
+          { x: -4, z: -2 },
+        ],
+        [
+          { x: 1, z: -2 },
+          { x: 4, z: -2 },
+          { x: 4, z: 2 },
+          { x: 1, z: 2 },
+          { x: 1, z: -2 },
+        ],
       ],
     },
     {
       id: "building-a",
-      kind: "building",
-      localGeometry: [
-        { x: 130, z: -2 },
-        { x: 134, z: -2 },
-        { x: 134, z: 2 },
-        { x: 130, z: 2 },
-        { x: 130, z: -2 },
+      footprints: [
+        [
+          { x: 130, z: -2 },
+          { x: 134, z: -2 },
+          { x: 134, z: 2 },
+          { x: 130, z: 2 },
+          { x: 130, z: -2 },
+        ],
       ],
     },
   ];
@@ -782,15 +791,27 @@ test("city-scale collision indexes footprint shape and deduplicated pedestrian c
     ],
   };
   const first = createCityScaleCollisionDocument(
-    [...buildings].reverse(),
+    [...buildingCollisionFootprints].reverse(),
     origin,
     { nodes: [...nodes].reverse(), edges: [...roadGraph.edges].reverse() },
   );
-  const second = createCityScaleCollisionDocument(buildings, origin, roadGraph);
+  const second = createCityScaleCollisionDocument(
+    buildingCollisionFootprints,
+    origin,
+    roadGraph,
+  );
 
   assert.deepEqual(first, second);
-  assert.equal(first.schemaVersion, 3);
-  assert.equal(first.representation, "building-footprint-grid-v1");
+  assert.equal(first.schemaVersion, 4);
+  assert.equal(
+    first.representation,
+    "building-presentation-footprints-grid-v1",
+  );
+  assert.equal(first.presentationPlacementCount, 3);
+  assert.equal(
+    first.presentationCollisionRule,
+    "registered-model-xz-bounds-transformed-v1",
+  );
   assert.equal(first.cellSizeM, 128);
   assert.equal(first.coordinatePrecisionM, 0.01);
   assert.equal(first.coordinatePrecisionRule, "decimal-to-fixed-2-v1");
@@ -801,12 +822,16 @@ test("city-scale collision indexes footprint shape and deduplicated pedestrian c
   assert.deepEqual(first.obstacles[0], {
     id: "building-a",
     bounds: [130, -2, 134, 2],
-    footprint: buildings[1].localGeometry.map(({ x, z }) => [x, z]),
+    footprints: buildingCollisionFootprints[1].footprints.map((footprint) =>
+      footprint.map(({ x, z }) => [x, z]),
+    ),
   });
   assert.deepEqual(first.obstacles[1], {
     id: "building-z",
-    bounds: [-4, -4, 4, 4],
-    footprint: buildings[0].localGeometry.map(({ x, z }) => [x, z]),
+    bounds: [-4, -2, 4, 2],
+    footprints: buildingCollisionFootprints[0].footprints.map((footprint) =>
+      footprint.map(({ x, z }) => [x, z]),
+    ),
   });
   assert.deepEqual(first.cells["1:-1"], [0]);
   assert.deepEqual(first.cells["1:0"], [0]);

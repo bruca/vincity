@@ -46,6 +46,11 @@ test(
       water: 17,
       beach: 2,
     });
+    assert.deepEqual(pack.manifest.coverage.buildingPresentation, {
+      canonicalBuildingCount: 30307,
+      placementCount: 30806,
+      collisionFootprintRule: "registered-model-xz-bounds-transformed-v1",
+    });
     assert.equal(artifacts.has("render-glb"), false);
     const renderArtifacts = [...artifacts.keys()].filter((id) =>
       id.startsWith("render-street-lod0-utm49n-"),
@@ -72,9 +77,20 @@ test(
     );
 
     let collision = JSON.parse(assetFor("collision").bytes);
-    assert.equal(collision.schemaVersion, 3);
-    assert.equal(collision.representation, "building-footprint-grid-v1");
+    assert.equal(collision.schemaVersion, 4);
+    assert.equal(
+      collision.representation,
+      "building-presentation-footprints-grid-v1",
+    );
     assert.equal(collision.obstacles.length, 30307);
+    assert.equal(collision.presentationPlacementCount, 30806);
+    assert.equal(
+      collision.obstacles.reduce(
+        (count, obstacle) => count + obstacle.footprints.length,
+        0,
+      ),
+      30806,
+    );
     assert.ok(Object.keys(collision.cells).length > 1_000);
     assert.equal(
       collision.pedestrianRoadCorridors.representation,
@@ -102,30 +118,31 @@ test(
       navigation,
       expectedBuildingCount:
         pack.manifest.coverage.normalizedFeatureCounts.building,
+      expectedPresentationPlacementCount:
+        pack.manifest.coverage.buildingPresentation.placementCount,
     });
-    assert.ok(collision, "the v3 collision artifact must cross-validate");
-    const nodesById = new Map(
-      navigation.roadGraph.nodes.map((node) => [node.id, node]),
+    assert.ok(collision, "the v4 collision artifact must cross-validate");
+    const regressionObstacle = collision.obstacles.find(
+      ({ id }) =>
+        id === "overture-4920b791-cf74-47ba-b4e2-9041a7eb3831-building",
     );
-    const blockedRoadSamples = [];
-    for (const edge of navigation.roadGraph.edges) {
-      if (edge.access?.pedestrian !== true) continue;
-      const start = nodesById.get(edge.from);
-      const end = nodesById.get(edge.to);
-      for (const ratio of [0, 0.5, 1]) {
-        const point = {
-          x: start.x + (end.x - start.x) * ratio,
-          z: start.z + (end.z - start.z) * ratio,
-        };
-        if (isLocalPoseWalkable(point, collision)) continue;
-        blockedRoadSamples.push({ edgeId: edge.id, ratio });
-        break;
-      }
-    }
-    assert.deepEqual(
-      blockedRoadSamples,
-      [],
-      "pedestrian road endpoints and midpoints must not be blocked by building footprints",
+    assert.equal(regressionObstacle.footprints.length, 2);
+    assert.equal(
+      isLocalPoseWalkable({ x: -32.7631075, z: -34.5185335 }, collision),
+      true,
+      "the measured 0.96 m visible gap must admit the 0.84 m player",
+    );
+    const firstVisiblePart = regressionObstacle.footprints[0];
+    const firstVisiblePartCenter = firstVisiblePart
+      .slice(0, -1)
+      .reduce(
+        (center, [x, z]) => ({ x: center.x + x / 4, z: center.z + z / 4 }),
+        { x: 0, z: 0 },
+      );
+    assert.equal(
+      isLocalPoseWalkable(firstVisiblePartCenter, collision),
+      false,
+      "the matching visible model footprint must remain solid",
     );
     const { createWorldVehicleFleetSession } =
       await import("../src/client/worldVehicleFleet.mjs");
@@ -222,7 +239,7 @@ test(
       ],
       ownershipRule: "geometry-vertex-mean-half-open-tile-v1",
       limitations: [
-        "These immutable JSON products are renderer inputs only; canonical render shells remain the verified fallback if admitted art cannot be loaded.",
+        "These immutable JSON products drive both streamed building presentation and schema-4 gameplay collision; a tile whose admitted art fails is rejected rather than shown with mismatched canonical shells.",
       ],
     });
     assert.equal(
@@ -247,7 +264,7 @@ test(
     }
     assert.equal(
       sha256(serializeWorldManifest(pack.manifest)),
-      "b659fdb2ca0282f1d217af9333522ff82378537465a88a509af3d17cb34da3a7",
+      "9d8c70de3361f3c7f91aaa0dc8bc84b1a05b2ad7fdbbd834d04cc4e1a26b7e6d",
     );
   },
 );

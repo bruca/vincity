@@ -13,7 +13,7 @@ test("every browser mode resolves the current Nha Trang v3 corridor", async () =
     key: "nha-trang",
     releaseId: "nha-trang-downtown-v3",
     packId: "nha-trang-downtown-corridor-preview",
-    collisionSchemaVersion: 3,
+    collisionSchemaVersion: 4,
     manifestUrl: "./worlds/nha-trang-downtown-corridor-preview/manifest.json",
   });
   assert.equal(Object.isFrozen(CURRENT_WORLD_SELECTION), true);

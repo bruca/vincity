@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-08-03
 - Supersedes: the player-facing building-photo path in ADR 0001
+- Amended by: ADR 0003 for presentation-aligned gameplay collision and
+  schema-4 tile-failure behavior; canonical source geometry remains unchanged
 
 ## Context
 
@@ -113,8 +115,9 @@ stock model cannot infer use, height, footprint, identity, or appearance.
 - Missing heights, roofs, addresses, and names remain visible quality gaps.
 - Overture adds a conflation and ODbL review step rather than becoming an
   automatic source of truth.
-- Procedural shells remain necessary for Street 3D, irregular buildings, and
-  canonical collision even while the overview uses complete CC0 templates.
+- Procedural shells remain source-backed render evidence for irregular
+  buildings. ADR 0003 supersedes their use as the normal schema-4 gameplay
+  collider or as a larger runtime fallback beneath admitted CC0 templates.
 - Existing photo-intake modules and private candidate fixtures are dormant
   historical code until a separate cleanup change removes them safely.
 - The supported browser deletes legacy local photo-draft storage on startup and

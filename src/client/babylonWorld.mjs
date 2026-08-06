@@ -44,6 +44,7 @@ import {
   movementCheckpoint,
   movementLocalPose,
   nearestNamedRoad,
+  WORLD_MOVEMENT_DEFAULTS,
 } from "./worldMovement.mjs";
 import {
   WORLD_VEHICLE_ARCHETYPES,
@@ -84,6 +85,7 @@ import {
 import {
   createWorldProductCatalog,
   selectWorldTileProducts,
+  worldTraversalResidency,
 } from "./worldTileSelection.mjs";
 import {
   describeWorldAsset,
@@ -105,6 +107,8 @@ const SOLO_RIDER_ID = "solo-player-v1";
 // zooming out never cuts visible districts out of the miniature composition.
 const MAX_RESIDENT_RENDER_TILES = 64;
 const STARTUP_RENDER_TILE_COUNT = 1;
+const TRAVERSAL_RESIDENCY_PRECISION_PAD_M = 0.01;
+const TRAVERSAL_RETRY_DELAY_MS = 2_000;
 const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_M = 135;
 const DEVELOPMENT_VISUAL_INSPECTION_MAX_RADIUS_M = 530;
 const DEVELOPMENT_VISUAL_INSPECTION_RADIUS_PER_SPAN = 3.5;
@@ -136,6 +140,18 @@ function usesKenneyCityPresentation(manifest) {
   return KENNEY_CITY_PRESENTATION_RECIPES.has(
     `${manifest?.recipe?.id}@${manifest?.recipe?.version}`,
   );
+}
+
+function mergeRenderProductsByTile(primary, secondary) {
+  const tileIds = new Set();
+  const merged = [];
+  for (const product of [...primary, ...secondary]) {
+    if (tileIds.has(product.tileId)) continue;
+    tileIds.add(product.tileId);
+    merged.push(product);
+    if (merged.length === MAX_RESIDENT_RENDER_TILES) break;
+  }
+  return merged;
 }
 
 function overviewHomeRadius(manifest) {
@@ -782,7 +798,7 @@ export async function createBabylonWorld({
     "release ID",
   );
   const activePackId = expectedWorldIdentifier(expectedPackId, "pack ID");
-  if (![1, 2, 3].includes(expectedCollisionSchemaVersion)) {
+  if (![1, 2, 4].includes(expectedCollisionSchemaVersion)) {
     throw new Error("The selected collision schema version is invalid.");
   }
   if (typeof enableCuratorVisualPreview !== "boolean") {
@@ -914,6 +930,9 @@ export async function createBabylonWorld({
   let kenneyCityKitLoadError = null;
   let renderSelectionSignature = "";
   let renderSelectionSequence = 0;
+  let renderDesiredProducts = [];
+  let traversalResidencyGate = null;
+  let traversalRetryNotBeforeMs = 0;
   let lastPlayerFollowStreamingPosition = null;
   let movementSession;
   let pointRunRouter;
@@ -929,6 +948,38 @@ export async function createBabylonWorld({
   let developmentVisualLoadError = null;
   let curatorVisualPreview = null;
   let curatorVisualLoadError = null;
+
+  function requiresPresentationTraversalResidency() {
+    return (
+      expectedCollisionSchemaVersion === 4 &&
+      usesKenneyCityPresentation(manifest)
+    );
+  }
+
+  function walkingTraversalClearanceM() {
+    return (
+      WORLD_MOVEMENT_DEFAULTS.playerRadiusM +
+      WORLD_MOVEMENT_DEFAULTS.sprintSpeedMps *
+        WORLD_MOVEMENT_DEFAULTS.fixedStepSeconds +
+      TRAVERSAL_RESIDENCY_PRECISION_PAD_M
+    );
+  }
+
+  function vehicleTraversalClearanceM(archetype) {
+    return (
+      archetype.collisionRadiusM +
+      Math.max(archetype.maxForwardSpeedMps, archetype.maxReverseSpeedMps) *
+        vehicleFleetSession.rules.fixedStepSeconds +
+      TRAVERSAL_RESIDENCY_PRECISION_PAD_M
+    );
+  }
+
+  function clearTraversalResidencyGate() {
+    traversalResidencyGate = null;
+    traversalRetryNotBeforeMs = 0;
+    delete canvas.dataset.worldTraversalGateTileIds;
+    delete canvas.dataset.worldTraversalGateState;
+  }
 
   function publishStreamingSnapshot(snapshot) {
     canvas.dataset.worldStreamingState = snapshot.state;
@@ -1141,6 +1192,12 @@ export async function createBabylonWorld({
           kitSnapshot.skyState === "ready" ? "hidden-overview" : "unavailable";
       } catch (caught) {
         kenneyCityKitLoadError = normalizedError(caught);
+        if (
+          expectedCollisionSchemaVersion === 4 &&
+          usesKenneyCityPresentation(manifest)
+        ) {
+          throw kenneyCityKitLoadError;
+        }
         console.error(
           "Vincity retained its canonical building shells because the Kenney presentation failed.",
           kenneyCityKitLoadError,
@@ -1355,26 +1412,68 @@ export async function createBabylonWorld({
     });
     // Decode the nearest complete center tile around the initial composition.
     // A single sidecar-backed tile avoids making first paint wait for several
-    // hundred off-center building instances. The app
-    // applies the active camera mode after the first complete city frame; that
-    // mode selection schedules the remaining visible overview products.
-    const initialProducts = initialSelection.desired.slice(
+    // hundred off-center building instances. A restored player may be in a
+    // different tile, so schema-4 startup also admits every core covering its
+    // next collision-query envelope before movement can begin.
+    const centerProducts = initialSelection.desired.slice(
       0,
       STARTUP_RENDER_TILE_COUNT,
     );
-    if (initialProducts.length === 0) {
+    if (centerProducts.length === 0) {
       throw new Error(
         "Downtown preview has no render tiles at the initial composition.",
+      );
+    }
+    let initialProducts = centerProducts;
+    let initialTraversalResidency = null;
+    const initialVehicle = activeWorldVehicle(vehicleFleetSession);
+    const initialVehicleArchetype = initialVehicle
+      ? vehicleFleetSession.rules.archetypes.find(
+          ({ id }) => id === initialVehicle.archetypeId,
+        )
+      : null;
+    if (initialVehicle && !initialVehicleArchetype) {
+      throw new Error("The active vehicle has no traversal profile.");
+    }
+    const initialActorPosition =
+      initialVehicle?.position || movementSession.state.position;
+    const initialActorClearanceM = initialVehicleArchetype
+      ? vehicleTraversalClearanceM(initialVehicleArchetype)
+      : walkingTraversalClearanceM();
+    if (requiresPresentationTraversalResidency()) {
+      initialTraversalResidency = worldTraversalResidency({
+        catalog: productCatalog,
+        position: initialActorPosition,
+        clearanceM: initialActorClearanceM,
+        residentTileIds: [],
+      });
+      if (!initialTraversalResidency.catalogueCovered) {
+        throw new Error(
+          "The active player collision envelope is outside verified render tiles.",
+        );
+      }
+      const spawnSelection = selectWorldTileProducts({
+        catalog: productCatalog,
+        view: {
+          mode: "overview",
+          focus: initialActorPosition,
+          bounds: initialTraversalResidency.bounds,
+        },
+      });
+      initialProducts = mergeRenderProductsByTile(
+        spawnSelection.required,
+        centerProducts,
       );
     }
     renderSelectionSignature = initialProducts
       .map(({ residencyKey }) => residencyKey)
       .join("|");
+    renderDesiredProducts = initialProducts;
     canvas.dataset.worldStreamingMode = "overview";
     canvas.dataset.worldStreamingFocusTileId =
       initialSelection.focusTileId || "outside-release";
     canvas.dataset.worldStreamingSkippedCount = String(
-      initialSelection.desired.length - initialProducts.length,
+      Math.max(0, initialSelection.desired.length - initialProducts.length),
     );
     canvas.dataset.worldStreamingStartupCount = String(initialProducts.length);
     const initialStreaming =
@@ -1383,6 +1482,20 @@ export async function createBabylonWorld({
       throw new Error(
         initialStreaming.lastError?.message ||
           "No verified downtown render tile could be loaded.",
+      );
+    }
+    if (
+      initialTraversalResidency &&
+      !worldTraversalResidency({
+        catalog: productCatalog,
+        position: initialActorPosition,
+        clearanceM: initialActorClearanceM,
+        residentTileIds: initialStreaming.residentTileIds,
+      }).covered
+    ) {
+      throw new Error(
+        initialStreaming.lastError?.message ||
+          "The active player presentation tiles could not be loaded.",
       );
     }
     canvas.dataset.worldStreamingStartupResidentCount = String(
@@ -1902,6 +2015,122 @@ export async function createBabylonWorld({
     };
   }
 
+  function requestTraversalPresentation(position, residency, reason) {
+    const streamingSnapshot = renderTiles.getSnapshot();
+    const activeResidencyKeys = streamingSnapshot.residentProducts.map(
+      ({ residencyKey }) => residencyKey,
+    );
+    const localSelection = selectWorldTileProducts({
+      catalog: productCatalog,
+      view: {
+        mode: "overview",
+        focus: position,
+        bounds: residency.bounds,
+      },
+      activeResidencyKeys,
+    });
+    const desiredProducts = mergeRenderProductsByTile(
+      localSelection.required,
+      renderDesiredProducts,
+    );
+    const signature = desiredProducts
+      .map(({ residencyKey }) => residencyKey)
+      .join("|");
+    const nowMs = window.performance.now();
+    if (
+      signature === renderSelectionSignature &&
+      (streamingSnapshot.pendingCount > 0 || nowMs < traversalRetryNotBeforeMs)
+    ) {
+      return;
+    }
+    renderSelectionSignature = signature;
+    renderDesiredProducts = desiredProducts;
+    traversalRetryNotBeforeMs = nowMs + TRAVERSAL_RETRY_DELAY_MS;
+    renderSelectionSequence += 1;
+    const selectionSequence = renderSelectionSequence;
+    canvas.dataset.worldStreamingSelectionSequence = String(selectionSequence);
+    canvas.dataset.worldStreamingSelectionReason = reason;
+    void renderTiles
+      .setDesiredProducts(desiredProducts)
+      .then((snapshot) => {
+        if (
+          selectionSequence === renderSelectionSequence &&
+          snapshot.state === "degraded"
+        ) {
+          notify(
+            onStatus,
+            `A required nearby tile is unavailable, so movement remains paused. ${snapshot.lastError?.message || ""}`.trim(),
+            "status",
+          );
+        }
+      })
+      .catch((caught) => {
+        const error = normalizedError(caught);
+        console.error("Vincity traversal-tile selection failed.", error);
+        if (selectionSequence === renderSelectionSequence) {
+          notify(
+            onStatus,
+            `World streaming warning: ${error.message}`,
+            "status",
+          );
+        }
+      });
+  }
+
+  function translationHasVisiblePresentation(position, clearanceM, reason) {
+    if (!requiresPresentationTraversalResidency()) return true;
+    const snapshot = renderTiles.getSnapshot();
+    const residency = worldTraversalResidency({
+      catalog: productCatalog,
+      position,
+      clearanceM,
+      residentTileIds: snapshot.residentTileIds,
+    });
+    if (residency.covered) {
+      clearTraversalResidencyGate();
+      return true;
+    }
+    const unavailable =
+      traversalResidencyGate !== null &&
+      snapshot.pendingCount === 0 &&
+      residency.missingTileIds.length > 0;
+    const state = !residency.catalogueCovered
+      ? "outside-release"
+      : unavailable
+        ? "unavailable"
+        : "loading";
+    const signature = `${state}:${residency.missingTileIds.join(",")}`;
+    if (traversalResidencyGate?.signature !== signature) {
+      notify(
+        onStatus,
+        state === "loading"
+          ? "Loading the verified buildings around your character before movement continues…"
+          : state === "unavailable"
+            ? "This city block is unavailable, so movement is paused before its unrendered collision area."
+            : "You reached the edge of the verified city presentation.",
+        "status",
+      );
+    }
+    traversalResidencyGate = {
+      signature,
+      position: {
+        crs: "EPSG:32649",
+        eastingM: position.eastingM,
+        northingM: position.northingM,
+      },
+      clearanceM,
+    };
+    canvas.dataset.worldTraversalGateState = state;
+    canvas.dataset.worldTraversalGateTileIds =
+      residency.missingTileIds.join(",");
+    canvas.dataset.movementState =
+      state === "loading" ? "streaming" : "limited";
+    if (residency.catalogueCovered) {
+      requestTraversalPresentation(position, residency, reason);
+    }
+    return false;
+  }
+
   function scheduleRenderSelection(nextMode, focus, reason) {
     const activeResidencyKeys = renderTiles
       .getSnapshot()
@@ -1941,12 +2170,32 @@ export async function createBabylonWorld({
       delete canvas.dataset.worldStreamingMaxEastingM;
       delete canvas.dataset.worldStreamingMaxNorthingM;
     }
-    const desiredProducts = selection.desired.slice(
-      0,
-      MAX_RESIDENT_RENDER_TILES,
-    );
+    let desiredProducts = selection.desired.slice(0, MAX_RESIDENT_RENDER_TILES);
+    if (traversalResidencyGate) {
+      const traversalResidency = worldTraversalResidency({
+        catalog: productCatalog,
+        position: traversalResidencyGate.position,
+        clearanceM: traversalResidencyGate.clearanceM,
+        residentTileIds: renderTiles.getSnapshot().residentTileIds,
+      });
+      if (traversalResidency.catalogueCovered) {
+        const traversalSelection = selectWorldTileProducts({
+          catalog: productCatalog,
+          view: {
+            mode: "overview",
+            focus: traversalResidencyGate.position,
+            bounds: traversalResidency.bounds,
+          },
+          activeResidencyKeys,
+        });
+        desiredProducts = mergeRenderProductsByTile(
+          traversalSelection.required,
+          desiredProducts,
+        );
+      }
+    }
     canvas.dataset.worldStreamingSkippedCount = String(
-      selection.desired.length - desiredProducts.length,
+      Math.max(0, selection.desired.length - desiredProducts.length),
     );
     if (desiredProducts.length === 0) {
       const outsideSignature = `${nextMode}:outside-release`;
@@ -1960,6 +2209,7 @@ export async function createBabylonWorld({
       }
       return;
     }
+    renderDesiredProducts = desiredProducts;
     const signature = desiredProducts
       .map(({ residencyKey }) => residencyKey)
       .join("|");
@@ -2596,6 +2846,24 @@ export async function createBabylonWorld({
   }
 
   function applyMovement(command) {
+    if (
+      ["player.walk", "player.sprint"].includes(command.type) &&
+      !translationHasVisiblePresentation(
+        movementSession.state.position,
+        walkingTraversalClearanceM(),
+        "walking-residency-gate",
+      )
+    ) {
+      const stopped = dispatchWorldMovement(movementSession, {
+        schemaVersion: 1,
+        type: "player.stop",
+      });
+      if (stopped.ok) {
+        movementSession = stopped.session;
+        checkpointDirty = checkpointDirty || stopped.events.length > 0;
+      }
+      return false;
+    }
     const result = dispatchWorldMovement(movementSession, command);
     if (!result.ok) {
       canvas.dataset.movementState = result.error.code.includes("collision")
@@ -2611,6 +2879,41 @@ export async function createBabylonWorld({
   }
 
   function applyVehicleFleet(command) {
+    if (command.type === "vehicle.drive") {
+      const vehicle = currentVehicle();
+      const archetype = vehicle
+        ? vehicleFleetSession.rules.archetypes.find(
+            ({ id }) => id === vehicle.archetypeId,
+          )
+        : null;
+      if (
+        vehicle &&
+        archetype &&
+        !translationHasVisiblePresentation(
+          vehicle.position,
+          archetype.collisionRadiusM +
+            Math.max(
+              archetype.maxForwardSpeedMps,
+              archetype.maxReverseSpeedMps,
+            ) *
+              vehicleFleetSession.rules.fixedStepSeconds +
+            TRAVERSAL_RESIDENCY_PRECISION_PAD_M,
+          "vehicle-residency-gate",
+        )
+      ) {
+        const stopped = dispatchWorldVehicleFleet(vehicleFleetSession, {
+          schemaVersion: 1,
+          type: "vehicle.stop",
+          playerId: SOLO_RIDER_ID,
+        });
+        if (stopped.ok) {
+          vehicleFleetSession = stopped.session;
+          checkpointDirty = checkpointDirty || stopped.events.length > 0;
+        }
+        syncVehicleAnchors();
+        return false;
+      }
+    }
     const result = dispatchWorldVehicleFleet(vehicleFleetSession, command);
     if (!result.ok) {
       if (
@@ -2747,6 +3050,30 @@ export async function createBabylonWorld({
     clearPointRun("vehicle-action");
     if (transport === "walking") {
       const selected = selectedEntryVehicle();
+      const nearest = selected ? null : nearestVehicleForPlayer();
+      const entryVehicle =
+        selected ||
+        (nearest?.canEnter
+          ? vehicleFleetSession.state.vehicles.find(
+              ({ vehicleId }) => vehicleId === nearest.vehicleId,
+            )
+          : null);
+      const entryArchetype = entryVehicle
+        ? vehicleFleetSession.rules.archetypes.find(
+            ({ id }) => id === entryVehicle.archetypeId,
+          )
+        : null;
+      if (
+        entryVehicle &&
+        entryArchetype &&
+        !translationHasVisiblePresentation(
+          entryVehicle.position,
+          vehicleTraversalClearanceM(entryArchetype),
+          "vehicle-entry-residency-gate",
+        )
+      ) {
+        return false;
+      }
       const entered = dispatchWorldVehicleFleet(vehicleFleetSession, {
         schemaVersion: 1,
         type: selected ? "vehicle.enter" : "vehicle.enter-nearest",
@@ -2775,6 +3102,20 @@ export async function createBabylonWorld({
           "Stop completely before exiting the vehicle.",
           "status",
         );
+        return false;
+      }
+      const archetype = vehicleFleetSession.rules.archetypes.find(
+        ({ id }) => id === vehicle.archetypeId,
+      );
+      if (
+        !translationHasVisiblePresentation(
+          vehicle.position,
+          archetype.exitClearanceM +
+            WORLD_MOVEMENT_DEFAULTS.playerRadiusM +
+            TRAVERSAL_RESIDENCY_PRECISION_PAD_M,
+          "vehicle-exit-residency-gate",
+        )
+      ) {
         return false;
       }
       const exitCheckpoint = candidateExitCheckpoint(vehicle);
@@ -2817,6 +3158,38 @@ export async function createBabylonWorld({
 
   function resetPlayer() {
     clearPointRun("reset");
+    if (
+      !translationHasVisiblePresentation(
+        movementSession.rules.spawn.position,
+        walkingTraversalClearanceM(),
+        "player-reset-residency-gate",
+      )
+    ) {
+      const vehicle = currentVehicle();
+      if (vehicle) {
+        const stopped = dispatchWorldVehicleFleet(vehicleFleetSession, {
+          schemaVersion: 1,
+          type: "vehicle.stop",
+          playerId: SOLO_RIDER_ID,
+        });
+        if (stopped.ok) {
+          vehicleFleetSession = stopped.session;
+          checkpointDirty = checkpointDirty || stopped.events.length > 0;
+        }
+      } else {
+        const stopped = dispatchWorldMovement(movementSession, {
+          schemaVersion: 1,
+          type: "player.stop",
+        });
+        if (stopped.ok) {
+          movementSession = stopped.session;
+          checkpointDirty = checkpointDirty || stopped.events.length > 0;
+        }
+      }
+      clearInput();
+      syncVehicleAnchors();
+      return false;
+    }
     const walkingChanged = applyMovement({
       schemaVersion: 1,
       type: "player.reset",
@@ -2841,6 +3214,7 @@ export async function createBabylonWorld({
     });
     checkpointDirty = false;
     checkpointAccumulator = 0;
+    return true;
   }
 
   function editableTarget(target) {

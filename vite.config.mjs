@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineConfig, loadEnv } from "vite";
+import { validateStaticClientOutput } from "./scripts/validate-static-client.mjs";
 
 const SHELL_URLS_MARKER = '"__VINCITY_SHELL_URLS__"';
 const SHELL_VERSION_MARKER = '"__VINCITY_SHELL_VERSION__"';
@@ -412,6 +413,16 @@ function replaceExactlyOnce(source, marker, replacement) {
   return `${pieces[0]}${replacement}${pieces[1]}`;
 }
 
+function deploymentRevision() {
+  const revision = process.env.VINCITY_DEPLOY_REVISION || "local";
+  if (revision !== "local" && !/^[a-f0-9]{40,64}$/i.test(revision)) {
+    throw new Error(
+      "VINCITY_DEPLOY_REVISION must be a 40-64 character hexadecimal commit identifier.",
+    );
+  }
+  return revision.toLowerCase();
+}
+
 export function createOfflineShellPlugin() {
   let resolvedConfig;
   let builtOutputDirectory;
@@ -421,6 +432,18 @@ export function createOfflineShellPlugin() {
     apply: "build",
     configResolved(config) {
       resolvedConfig = config;
+    },
+    transformIndexHtml() {
+      return [
+        {
+          tag: "meta",
+          attrs: {
+            name: "vincity-deploy-revision",
+            content: deploymentRevision(),
+          },
+          injectTo: "head",
+        },
+      ];
     },
     async writeBundle(outputOptions, bundle) {
       const oversizedChunks = findOversizedJavaScriptChunks(bundle);
@@ -492,6 +515,7 @@ export function createOfflineShellPlugin() {
           throw new Error(`Vite emitted an empty software notice: ${filename}`);
         }
       }
+      validateStaticClientOutput({ outputRoot: builtOutputDirectory });
     },
   };
 }

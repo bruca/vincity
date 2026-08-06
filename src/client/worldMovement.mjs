@@ -28,7 +28,8 @@ const WALK_SPEED_MPS = 1.65;
 const SPRINT_SPEED_MPS = 4.8;
 const TWO_PI = Math.PI * 2;
 const MAX_COLLISION_REFERENCES_PER_CELL = 4_096;
-const MAX_COLLISION_FOOTPRINT_POINTS = 4_096;
+const MAX_COLLISION_FOOTPRINT_POINTS = 5;
+const MAX_COLLISION_FOOTPRINTS_PER_OBSTACLE = 4;
 
 function fail(code, message) {
   throw new EngineContractError(code, message);
@@ -148,51 +149,6 @@ function finiteBounds(bounds) {
   );
 }
 
-function sampleIntersectsFootprintGrid(sample, collision) {
-  const key = `${Math.floor(sample.x / collision.cellSizeM)}:${Math.floor(
-    sample.z / collision.cellSizeM,
-  )}`;
-  const obstacleIndexes = collision.cells[key];
-  if (obstacleIndexes === undefined) return "clear";
-  if (
-    !Array.isArray(obstacleIndexes) ||
-    obstacleIndexes.length > MAX_COLLISION_REFERENCES_PER_CELL
-  ) {
-    return "invalid";
-  }
-  let blocked = false;
-  for (const obstacleIndex of obstacleIndexes) {
-    if (
-      !Number.isSafeInteger(obstacleIndex) ||
-      obstacleIndex < 0 ||
-      obstacleIndex >= collision.obstacles.length
-    ) {
-      return "invalid";
-    }
-    const obstacle = collision.obstacles[obstacleIndex];
-    if (
-      typeof obstacle?.id !== "string" ||
-      !finiteBounds(obstacle.bounds) ||
-      !Array.isArray(obstacle.footprint) ||
-      obstacle.footprint.length < 3 ||
-      obstacle.footprint.length > MAX_COLLISION_FOOTPRINT_POINTS ||
-      obstacle.footprint.some((point) => !finiteCollisionPoint(point))
-    ) {
-      return "invalid";
-    }
-    if (
-      sample.x < obstacle.bounds[0] ||
-      sample.z < obstacle.bounds[1] ||
-      sample.x > obstacle.bounds[2] ||
-      sample.z > obstacle.bounds[3]
-    ) {
-      continue;
-    }
-    if (pointInPolygon(sample, obstacle.footprint)) blocked = true;
-  }
-  return blocked ? "blocked" : "clear";
-}
-
 function pointToSegmentDistance(point, start, end) {
   const deltaX = end.x - start.x;
   const deltaZ = end.z - start.z;
@@ -214,38 +170,102 @@ function pointToSegmentDistance(point, start, end) {
   );
 }
 
-function hasPedestrianRoadClearance(point, collision, radiusM) {
-  const key = `${Math.floor(point.x / collision.cellSizeM)}:${Math.floor(
-    point.z / collision.cellSizeM,
-  )}`;
-  const segments = collision.pedestrianRoadCorridors.cells[key];
-  if (
-    !Array.isArray(segments) ||
-    segments.length > MAX_COLLISION_REFERENCES_PER_CELL
-  ) {
-    return false;
-  }
-  return segments.some((segment) => {
+function circleIntersectsFootprint(point, radiusM, footprint) {
+  if (pointInPolygon(point, footprint)) return true;
+  for (let index = 1; index < footprint.length; index += 1) {
+    const [startX, startZ] = footprint[index - 1];
+    const [endX, endZ] = footprint[index];
     if (
-      !Array.isArray(segment) ||
-      segment.length !== 5 ||
-      !segment.every(Number.isFinite)
-    ) {
-      return false;
-    }
-    const [startX, startZ, endX, endZ, halfWidthM] = segment;
-    const clearanceM = halfWidthM - radiusM;
-    return (
-      halfWidthM > 0 &&
-      halfWidthM <= 40 &&
-      clearanceM >= 0 &&
       pointToSegmentDistance(
         point,
         { x: startX, z: startZ },
         { x: endX, z: endZ },
-      ) <= clearanceM
-    );
-  });
+      ) <= radiusM
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function poseIntersectsPresentationGrid(point, radiusM, collision) {
+  const obstacleIndexes = new Set();
+  const minimumEastingIndex = Math.floor(
+    (point.x - radiusM) / collision.cellSizeM,
+  );
+  const maximumEastingIndex = Math.floor(
+    (point.x + radiusM) / collision.cellSizeM,
+  );
+  const minimumNorthingIndex = Math.floor(
+    (point.z - radiusM) / collision.cellSizeM,
+  );
+  const maximumNorthingIndex = Math.floor(
+    (point.z + radiusM) / collision.cellSizeM,
+  );
+  for (
+    let eastingIndex = minimumEastingIndex;
+    eastingIndex <= maximumEastingIndex;
+    eastingIndex += 1
+  ) {
+    for (
+      let northingIndex = minimumNorthingIndex;
+      northingIndex <= maximumNorthingIndex;
+      northingIndex += 1
+    ) {
+      const references = collision.cells[`${eastingIndex}:${northingIndex}`];
+      if (references === undefined) continue;
+      if (
+        !Array.isArray(references) ||
+        references.length > MAX_COLLISION_REFERENCES_PER_CELL
+      ) {
+        return "invalid";
+      }
+      for (const obstacleIndex of references) {
+        if (
+          !Number.isSafeInteger(obstacleIndex) ||
+          obstacleIndex < 0 ||
+          obstacleIndex >= collision.obstacles.length
+        ) {
+          return "invalid";
+        }
+        obstacleIndexes.add(obstacleIndex);
+      }
+    }
+  }
+  for (const obstacleIndex of obstacleIndexes) {
+    const obstacle = collision.obstacles[obstacleIndex];
+    if (
+      typeof obstacle?.id !== "string" ||
+      !finiteBounds(obstacle.bounds) ||
+      !Array.isArray(obstacle.footprints) ||
+      obstacle.footprints.length < 1 ||
+      obstacle.footprints.length > MAX_COLLISION_FOOTPRINTS_PER_OBSTACLE
+    ) {
+      return "invalid";
+    }
+    if (
+      point.x + radiusM < obstacle.bounds[0] ||
+      point.z + radiusM < obstacle.bounds[1] ||
+      point.x - radiusM > obstacle.bounds[2] ||
+      point.z - radiusM > obstacle.bounds[3]
+    ) {
+      continue;
+    }
+    for (const footprint of obstacle.footprints) {
+      if (
+        !Array.isArray(footprint) ||
+        footprint.length < 4 ||
+        footprint.length > MAX_COLLISION_FOOTPRINT_POINTS ||
+        footprint.some((entry) => !finiteCollisionPoint(entry))
+      ) {
+        return "invalid";
+      }
+      if (circleIntersectsFootprint(point, radiusM, footprint)) {
+        return "blocked";
+      }
+    }
+  }
+  return "clear";
 }
 
 export function isLocalPoseWalkable(
@@ -268,15 +288,9 @@ export function isLocalPoseWalkable(
       sampleIntersectsCollisionGrid(sample, collision),
     );
   }
-  if (collision.schemaVersion === 3) {
-    const sampleStates = samples.map((sample) =>
-      sampleIntersectsFootprintGrid(sample, collision),
-    );
-    if (sampleStates.includes("invalid")) return false;
-    const intersectsBuilding = sampleStates.includes("blocked");
+  if (collision.schemaVersion === 4) {
     return (
-      !intersectsBuilding ||
-      hasPedestrianRoadClearance(localPose, collision, radiusM)
+      poseIntersectsPresentationGrid(localPose, radiusM, collision) === "clear"
     );
   }
   const obstacles = collision.obstacles;

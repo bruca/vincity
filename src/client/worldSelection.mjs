@@ -11,7 +11,7 @@ export const CURRENT_WORLD_SELECTION = Object.freeze({
   key: "nha-trang",
   releaseId: "nha-trang-downtown-v3",
   packId: "nha-trang-downtown-corridor-preview",
-  collisionSchemaVersion: 3,
+  collisionSchemaVersion: 4,
   manifestUrl: "./worlds/nha-trang-downtown-corridor-preview/manifest.json",
 });
 
