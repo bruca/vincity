@@ -70,7 +70,12 @@ built-in Kenney registry or asset request revalidates any browser HTTP-cache
 entry before its decoded byte-size and digest checks; compressed HTTP transfer
 lengths are not treated as decoded representation sizes, while the bounded
 decoded stream and SHA-256 remain authoritative. A stale entry therefore
-cannot masquerade as the newly registered asset. A
+cannot masquerade as the newly registered asset. Production service workers
+honor explicit `no-cache` and `reload` requests with a network-first lookup. If
+the first decoded representation still fails its registered size or digest
+check, the loader makes exactly one `no-store` retry to bypass an already
+active older worker, then fails closed if integrity still does not match. HTTP,
+redirect, and registry-format failures are not retried. A
 built client discovers every direct Kenney `asset-registry.json`, verifies each
 registered model, texture, licence, and retained source-evidence file by size
 and SHA-256, and adds that bounded same-origin closure to the versioned

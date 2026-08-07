@@ -173,6 +173,8 @@ self.addEventListener("fetch", (event) => {
     url.pathname.includes("/worlds/") &&
     url.pathname.endsWith("/manifest.json");
   const changingEntry = url.pathname.endsWith("/manifest.webmanifest");
+  const explicitlyRevalidated =
+    request.cache === "no-cache" || request.cache === "reload";
 
   if (request.mode === "navigate") {
     event.respondWith(navigationNetworkFirst(request));
@@ -183,8 +185,11 @@ self.addEventListener("fetch", (event) => {
   } else {
     // Vite source URLs stay stable across edits, so development must check the
     // network before falling back to its last known-good offline response.
+    // Production integrity loaders explicitly revalidate stable vendor URLs;
+    // honoring that intent prevents an older active shell from pairing stale
+    // registry/model bytes with a newly fetched content-hashed application.
     event.respondWith(
-      !hasBuiltShell || changingEntry
+      !hasBuiltShell || changingEntry || explicitlyRevalidated
         ? networkFirst(request)
         : cacheFirst(request),
     );

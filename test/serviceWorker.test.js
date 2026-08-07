@@ -282,6 +282,35 @@ test("production application modules remain content-versioned cache first", asyn
   assert.deepEqual(networkRequests, []);
 });
 
+test("production revalidation does not mix a new bundle with stale stable asset bytes", async () => {
+  const registryPath = "./vendor/kenney/car-kit/asset-registry.json";
+  const registryUrl = `${ORIGIN}/game/vendor/kenney/car-kit/asset-registry.json`;
+  const networkRequests = [];
+  const harness = workerHarness({
+    shellUrls: ["./index.html", registryPath],
+    fetchImpl: async (input) => {
+      networkRequests.push(input.url);
+      return new Response("current-registry");
+    },
+  });
+  await harness.lifecycle("install");
+
+  const response = await harness.fetchThroughWorker(
+    request(registryUrl, { cache: "no-cache" }),
+  );
+
+  assert.equal(await response.text(), "current-registry");
+  assert.deepEqual(networkRequests, [registryUrl]);
+  assert.equal(
+    await (
+      await harness.stores
+        .get("vincity-runtime-v2-test-build")
+        .match(registryUrl)
+    ).text(),
+    "current-registry",
+  );
+});
+
 test("Vite shell collection includes emitted files and rejects unsafe paths", async () => {
   const viteConfigModule = await import("../vite.config.mjs");
   const {

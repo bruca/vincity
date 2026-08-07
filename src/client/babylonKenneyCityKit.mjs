@@ -397,12 +397,18 @@ function assetByteLength(bytes) {
   throw new Error("The Kenney asset loader returned invalid bytes.");
 }
 
+class KenneyCatalogueAssetIntegrityError extends Error {}
+
 async function verifyCatalogueAssetBytes(bytes, descriptor, cryptoImpl) {
   if (assetByteLength(bytes) !== descriptor.bytes) {
-    throw new Error(`${descriptor.id} failed its byte-size check.`);
+    throw new KenneyCatalogueAssetIntegrityError(
+      `${descriptor.id} failed its byte-size check.`,
+    );
   }
   if ((await sha256Hex(bytes, cryptoImpl)) !== descriptor.sha256) {
-    throw new Error(`${descriptor.id} failed its SHA-256 check.`);
+    throw new KenneyCatalogueAssetIntegrityError(
+      `${descriptor.id} failed its SHA-256 check.`,
+    );
   }
   return bytes;
 }
@@ -427,7 +433,9 @@ async function readExactCatalogueAssetResponse(response, descriptor) {
         } catch {
           // The byte-size failure below remains authoritative.
         }
-        throw new Error(`${descriptor.id} failed its byte-size check.`);
+        throw new KenneyCatalogueAssetIntegrityError(
+          `${descriptor.id} failed its byte-size check.`,
+        );
       }
       output.set(value, offset);
       offset += value.byteLength;
@@ -436,7 +444,9 @@ async function readExactCatalogueAssetResponse(response, descriptor) {
     reader.releaseLock();
   }
   if (offset !== descriptor.bytes) {
-    throw new Error(`${descriptor.id} failed its byte-size check.`);
+    throw new KenneyCatalogueAssetIntegrityError(
+      `${descriptor.id} failed its byte-size check.`,
+    );
   }
   return output;
 }
@@ -445,44 +455,49 @@ async function fetchCatalogueAssetBytes({
   descriptor,
   baseUrl,
   fetchImpl = globalThis.fetch,
+  cryptoImpl = globalThis.crypto,
 }) {
-  if (typeof fetchImpl !== "function") {
+  if (
+    typeof fetchImpl !== "function" ||
+    typeof cryptoImpl?.subtle?.digest !== "function"
+  ) {
     throw new Error("Verified Kenney catalogue asset loading is unavailable.");
   }
   const url = catalogueAssetUrl(descriptor, baseUrl);
-  const response = await fetchImpl(url, {
-    cache: "no-cache",
-    credentials: "same-origin",
-    redirect: "error",
-  });
-  if (!response?.ok) {
-    throw new Error(`${descriptor.id} returned ${response?.status || 0}.`);
+  const request = async (cache) => {
+    const response = await fetchImpl(url, {
+      cache,
+      credentials: "same-origin",
+      redirect: "error",
+    });
+    if (!response?.ok) {
+      throw new Error(`${descriptor.id} returned ${response?.status || 0}.`);
+    }
+    if (
+      typeof response.url === "string" &&
+      response.url.length > 0 &&
+      response.url !== url
+    ) {
+      throw new Error(
+        `${descriptor.id} was redirected from its registered URL.`,
+      );
+    }
+    // The decoded stream, not transformable HTTP transfer metadata, is the
+    // integrity boundary. `readExactCatalogueAssetResponse` preallocates the
+    // registered size and rejects both truncated and oversized decoded bodies.
+    return verifyCatalogueAssetBytes(
+      await readExactCatalogueAssetResponse(response, descriptor),
+      descriptor,
+      cryptoImpl,
+    );
+  };
+
+  try {
+    return await request("no-cache");
+  } catch (caught) {
+    if (!(caught instanceof KenneyCatalogueAssetIntegrityError)) throw caught;
+    return request("no-store");
   }
-  if (
-    typeof response.url === "string" &&
-    response.url.length > 0 &&
-    response.url !== url
-  ) {
-    throw new Error(`${descriptor.id} was redirected from its registered URL.`);
-  }
-  const contentLength = response.headers?.get?.("content-length");
-  const contentEncoding = response.headers?.get?.("content-encoding");
-  // Fetch exposes decoded body bytes, but this header can describe gzip/br
-  // transfer bytes. The bounded decoded stream below remains authoritative.
-  const hasEncodedTransfer =
-    typeof contentEncoding === "string" &&
-    contentEncoding.trim() !== "" &&
-    contentEncoding.trim().toLowerCase() !== "identity";
-  if (
-    !hasEncodedTransfer &&
-    contentLength !== null &&
-    contentLength !== undefined &&
-    contentLength !== "" &&
-    Number(contentLength) !== descriptor.bytes
-  ) {
-    throw new Error(`${descriptor.id} failed its byte-size check.`);
-  }
-  return readExactCatalogueAssetResponse(response, descriptor);
 }
 
 function buildingPresentationArtifactUrl(artifact, manifestUrl, baseUrl) {
@@ -1049,7 +1064,7 @@ export async function createBabylonKenneyCityKit({
   loadCatalogue = () =>
     loadVerifiedKenneyAssetCatalogue({ baseUrl, fetchImpl, cryptoImpl }),
   fetchAsset = (descriptor) =>
-    fetchCatalogueAssetBytes({ descriptor, baseUrl, fetchImpl }),
+    fetchCatalogueAssetBytes({ descriptor, baseUrl, fetchImpl, cryptoImpl }),
   loadContainer = defaultContainerLoader,
   createLayout = createKenneyCityLayout,
   fetchBuildingPresentation = (product) =>

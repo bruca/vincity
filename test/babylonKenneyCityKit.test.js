@@ -270,7 +270,7 @@ test("Kenney source bytes are fetched only from their exact same-origin registra
   );
 });
 
-test("catalogue assets validate decoded bytes after compressed transfer", async () => {
+test("catalogue assets validate decoded bytes after transfer metadata is stripped", async () => {
   const modelBytes = Buffer.from("verified decoded model bytes");
   const descriptor = runtimeDescriptor({
     id: "nature:compressed-model",
@@ -290,7 +290,6 @@ test("catalogue assets validate decoded bytes after compressed transfer", async 
       requests.push({ url, options });
       return new Response(modelBytes, {
         headers: {
-          "content-encoding": "gzip",
           "content-length": "9",
         },
       });
@@ -322,6 +321,107 @@ test("catalogue assets validate decoded bytes after compressed transfer", async 
   assert.equal(adapter.getSnapshot().templateCount, 1);
   assert.equal(adapter.getSnapshot().instanceCount, 1);
   adapter.dispose();
+});
+
+test("catalogue asset integrity bypasses one stale service-worker response and remains fail-closed", async (t) => {
+  const current = Buffer.from("current verified catalogue model bytes");
+  const descriptor = runtimeDescriptor({
+    id: "nature:cache-recovery-model",
+    bytes: current,
+    kind: "tree",
+    path: "models/cache-recovery-model.glb",
+  });
+  const sameSizeTampering = Buffer.from(current);
+  sameSizeTampering[sameSizeTampering.length - 1] ^= 1;
+
+  async function loadWith(fetchImpl) {
+    const roots = [];
+    return createBabylonKenneyCityKit({
+      scene: {},
+      semantic: { features: [] },
+      baseUrl: "https://vincity.test/game/",
+      cryptoImpl: webcrypto,
+      loadCatalogue: async () => runtimeCatalogue([descriptor]),
+      fetchImpl,
+      createLayout: () => [
+        {
+          instanceId: "cache-recovery-model-one",
+          assetId: descriptor.id,
+          featureId: "green-one",
+          position: { x: 0, y: 0, z: 0 },
+          yawRad: 0,
+          uniformScale: 1,
+        },
+      ],
+      loadContainer: async (_bytes, _scene, assetDescriptor) =>
+        fakeTemplate(assetDescriptor.id, roots),
+    });
+  }
+
+  for (const scenario of [
+    {
+      name: "truncated cached bytes",
+      stale: current.subarray(0, current.length - 1),
+    },
+    { name: "same-size cached tampering", stale: sameSizeTampering },
+  ]) {
+    await t.test(scenario.name, async () => {
+      const requests = [];
+      const adapter = await loadWith(async (url, options) => {
+        requests.push({ url, options });
+        return new Response(requests.length === 1 ? scenario.stale : current);
+      });
+
+      assert.equal(adapter.getSnapshot().templateCount, 1);
+      assert.deepEqual(requests, [
+        {
+          url: descriptor.url,
+          options: {
+            cache: "no-cache",
+            credentials: "same-origin",
+            redirect: "error",
+          },
+        },
+        {
+          url: descriptor.url,
+          options: {
+            cache: "no-store",
+            credentials: "same-origin",
+            redirect: "error",
+          },
+        },
+      ]);
+      adapter.dispose();
+    });
+  }
+
+  await t.test("two invalid responses", async () => {
+    let requestCount = 0;
+    await assert.rejects(
+      loadWith(async () => {
+        requestCount += 1;
+        return new Response(
+          requestCount === 1
+            ? current.subarray(0, current.length - 1)
+            : sameSizeTampering,
+        );
+      }),
+      /failed its SHA-256 check/,
+    );
+    assert.equal(requestCount, 2);
+  });
+
+  await t.test("HTTP failure is not retried", async () => {
+    let requestCount = 0;
+    await assert.rejects(
+      loadWith(async () => {
+        requestCount += 1;
+        return new Response(null, { status: 503 });
+      }),
+      /returned 503/,
+    );
+    assert.equal(requestCount, 1);
+  });
 });
 
 test("verified building sidecars require the pinned building registries and admitted prefab IDs", async () => {

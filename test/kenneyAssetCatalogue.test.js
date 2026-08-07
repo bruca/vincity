@@ -230,21 +230,19 @@ test("registry bytes are bounded and hashed before JSON parsing", async (t) => {
   );
 
   await t.test(
-    "identity transfer length remains an early integrity check",
+    "decoded bytes remain valid when a cache strips encoding metadata",
     async () => {
-      await assert.rejects(
-        loadVerifiedKenneyAssetCatalogue({
-          baseUrl: BASE_URL,
-          cryptoImpl: webcrypto,
-          registryDeclarations: [declaration],
-          fetchImpl: async () =>
-            responseWithUrl(original, "", {
-              "content-encoding": "identity",
-              "content-length": String(original.byteLength - 1),
-            }),
-        }),
-        /failed its byte-size check/,
-      );
+      const catalogue = await loadVerifiedKenneyAssetCatalogue({
+        baseUrl: BASE_URL,
+        cryptoImpl: webcrypto,
+        registryDeclarations: [declaration],
+        fetchImpl: async () =>
+          responseWithUrl(original, "", {
+            "content-length": "2513",
+          }),
+      });
+
+      assert.equal(catalogue.registries[0].registryId, declaration.registryId);
     },
   );
 
@@ -287,6 +285,93 @@ test("registry bytes are bounded and hashed before JSON parsing", async (t) => {
       }),
       /not valid UTF-8 JSON/,
     );
+  });
+});
+
+test("registry integrity bypasses one stale service-worker response and remains fail-closed", async (t) => {
+  const { loadVerifiedKenneyAssetCatalogue, PINNED_KENNEY_REGISTRIES } =
+    await catalogueModule();
+  const declaration = PINNED_KENNEY_REGISTRIES[0];
+  const current = fs.readFileSync(registryFile(declaration));
+  const sameSizeTampering = Buffer.from(current);
+  sameSizeTampering[sameSizeTampering.length - 1] ^= 1;
+
+  for (const scenario of [
+    {
+      name: "truncated cached bytes",
+      stale: current.subarray(0, current.length - 1),
+    },
+    { name: "same-size cached tampering", stale: sameSizeTampering },
+  ]) {
+    await t.test(scenario.name, async () => {
+      const requests = [];
+      const catalogue = await loadVerifiedKenneyAssetCatalogue({
+        baseUrl: BASE_URL,
+        cryptoImpl: webcrypto,
+        registryDeclarations: [declaration],
+        fetchImpl: async (url, options) => {
+          requests.push({ url, options });
+          return responseWithUrl(
+            requests.length === 1 ? scenario.stale : current,
+          );
+        },
+      });
+
+      assert.equal(catalogue.registries[0].registryId, declaration.registryId);
+      assert.deepEqual(
+        requests.map(({ options }) => options),
+        [
+          {
+            cache: "no-cache",
+            credentials: "same-origin",
+            redirect: "error",
+          },
+          {
+            cache: "no-store",
+            credentials: "same-origin",
+            redirect: "error",
+          },
+        ],
+      );
+    });
+  }
+
+  await t.test("two invalid responses", async () => {
+    let requestCount = 0;
+    await assert.rejects(
+      loadVerifiedKenneyAssetCatalogue({
+        baseUrl: BASE_URL,
+        cryptoImpl: webcrypto,
+        registryDeclarations: [declaration],
+        fetchImpl: async () => {
+          requestCount += 1;
+          return responseWithUrl(
+            requestCount === 1
+              ? current.subarray(0, current.length - 1)
+              : sameSizeTampering,
+          );
+        },
+      }),
+      /failed its SHA-256 check/,
+    );
+    assert.equal(requestCount, 2);
+  });
+
+  await t.test("HTTP failure is not retried", async () => {
+    let requestCount = 0;
+    await assert.rejects(
+      loadVerifiedKenneyAssetCatalogue({
+        baseUrl: BASE_URL,
+        cryptoImpl: webcrypto,
+        registryDeclarations: [declaration],
+        fetchImpl: async () => {
+          requestCount += 1;
+          return new Response(null, { status: 503 });
+        },
+      }),
+      /returned 503/,
+    );
+    assert.equal(requestCount, 1);
   });
 });
 

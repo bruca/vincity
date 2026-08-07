@@ -77,6 +77,7 @@ const curatorPreviewStatus = document.querySelector("#curator-preview-status");
 const curatorReviewMode = isCuratorReviewMode(import.meta.env.MODE);
 const browserCacheStartupAction = resolveBrowserCacheStartupAction({
   isViteDevelopment: import.meta.env.DEV,
+  isOptimizedDevelopmentPreview: import.meta.env.MODE === "development-preview",
   isCuratorReview: curatorReviewMode,
 });
 const activeWorldSelection = resolveWorldSelection({

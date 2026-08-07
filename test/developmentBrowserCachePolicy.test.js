@@ -5,7 +5,7 @@ async function policyModule() {
   return import("../src/client/developmentBrowserCachePolicy.mjs");
 }
 
-test("live Vite development clears app caches while builds retain offline registration", async () => {
+test("development clients clear app caches while production builds retain offline registration", async () => {
   const { resolveBrowserCacheStartupAction } = await policyModule();
 
   assert.equal(
@@ -18,6 +18,15 @@ test("live Vite development clears app caches while builds retain offline regist
   assert.equal(
     resolveBrowserCacheStartupAction({
       isViteDevelopment: false,
+      isOptimizedDevelopmentPreview: true,
+      isCuratorReview: false,
+    }),
+    "clear-development",
+  );
+  assert.equal(
+    resolveBrowserCacheStartupAction({
+      isViteDevelopment: false,
+      isOptimizedDevelopmentPreview: false,
       isCuratorReview: false,
     }),
     "register-offline-shell",
@@ -32,6 +41,7 @@ test("live Vite development clears app caches while builds retain offline regist
   assert.equal(
     resolveBrowserCacheStartupAction({
       isViteDevelopment: false,
+      isOptimizedDevelopmentPreview: true,
       isCuratorReview: true,
     }),
     "none",

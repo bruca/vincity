@@ -4,15 +4,22 @@ const VERSIONED_APPLICATION_CACHE_NAME =
   /^vincity-(?:shell|runtime)-v[1-9]\d*(?:-[a-z0-9][a-z0-9._-]*)?$/;
 
 /**
- * @param {{ isViteDevelopment: boolean, isCuratorReview: boolean }} input
+ * @param {{
+ *   isViteDevelopment: boolean,
+ *   isOptimizedDevelopmentPreview?: boolean,
+ *   isCuratorReview: boolean,
+ * }} input
  * @returns {"none" | "clear-development" | "register-offline-shell"}
  */
 export function resolveBrowserCacheStartupAction({
   isViteDevelopment,
+  isOptimizedDevelopmentPreview = false,
   isCuratorReview,
 }) {
   if (isCuratorReview) return "none";
-  return isViteDevelopment ? "clear-development" : "register-offline-shell";
+  return isViteDevelopment || isOptimizedDevelopmentPreview
+    ? "clear-development"
+    : "register-offline-shell";
 }
 
 /**

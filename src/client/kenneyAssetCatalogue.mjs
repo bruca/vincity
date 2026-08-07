@@ -144,6 +144,12 @@ function fail(message) {
   throw new Error(message);
 }
 
+class KenneyRegistryIntegrityError extends Error {}
+
+function integrityFail(message) {
+  throw new KenneyRegistryIntegrityError(message);
+}
+
 function deepFreeze(value) {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) {
     return value;
@@ -345,24 +351,10 @@ async function readExactResponse(response, declaration) {
       `${declaration.registryId} did not provide a bounded response stream.`,
     );
   }
-  const contentLength = response.headers?.get?.("content-length");
-  const contentEncoding = response.headers?.get?.("content-encoding");
-  // Fetch exposes decoded body bytes, but this header can describe gzip/br
-  // transfer bytes. The bounded decoded stream below remains authoritative.
-  const hasEncodedTransfer =
-    typeof contentEncoding === "string" &&
-    contentEncoding.trim() !== "" &&
-    contentEncoding.trim().toLowerCase() !== "identity";
-  if (
-    !hasEncodedTransfer &&
-    contentLength !== null &&
-    contentLength !== undefined &&
-    contentLength !== "" &&
-    Number(contentLength) !== declaration.bytes
-  ) {
-    fail(`${declaration.registryId} failed its byte-size check.`);
-  }
-
+  // Fetch exposes decoded body bytes. CDN, browser, and service-worker cache
+  // layers may retain an encoded Content-Length while removing the matching
+  // Content-Encoding metadata, so transport headers cannot safely describe
+  // these bytes. The fixed-size decoded stream remains the bounded authority.
   const output = new Uint8Array(declaration.bytes);
   const reader = response.body.getReader();
   let offset = 0;
@@ -379,7 +371,7 @@ async function readExactResponse(response, declaration) {
         } catch {
           // The byte-size failure below remains authoritative.
         }
-        fail(`${declaration.registryId} failed its byte-size check.`);
+        integrityFail(`${declaration.registryId} failed its byte-size check.`);
       }
       output.set(value, offset);
       offset += value.byteLength;
@@ -388,14 +380,19 @@ async function readExactResponse(response, declaration) {
     reader.releaseLock();
   }
   if (offset !== declaration.bytes) {
-    fail(`${declaration.registryId} failed its byte-size check.`);
+    integrityFail(`${declaration.registryId} failed its byte-size check.`);
   }
   return output;
 }
 
-async function fetchVerifiedRegistry({ declaration, fetchImpl, cryptoImpl }) {
+async function fetchVerifiedRegistryBytes({
+  declaration,
+  fetchImpl,
+  cryptoImpl,
+  cache,
+}) {
   const response = await fetchImpl(declaration.registryUrl, {
-    cache: "no-cache",
+    cache,
     credentials: "same-origin",
     redirect: "error",
   });
@@ -411,7 +408,31 @@ async function fetchVerifiedRegistry({ declaration, fetchImpl, cryptoImpl }) {
   }
   const bytes = await readExactResponse(response, declaration);
   if ((await sha256Hex(bytes, cryptoImpl)) !== declaration.sha256) {
-    fail(`${declaration.registryId} failed its SHA-256 check.`);
+    integrityFail(`${declaration.registryId} failed its SHA-256 check.`);
+  }
+  return bytes;
+}
+
+async function fetchVerifiedRegistry({ declaration, fetchImpl, cryptoImpl }) {
+  let bytes;
+  try {
+    bytes = await fetchVerifiedRegistryBytes({
+      declaration,
+      fetchImpl,
+      cryptoImpl,
+      cache: "no-cache",
+    });
+  } catch (caught) {
+    if (!(caught instanceof KenneyRegistryIntegrityError)) throw caught;
+    // A previously active production worker can hold exact, once-valid bytes
+    // at this stable URL after a catalogue expansion. `no-store` is deliberately
+    // bypassed by Vincity's worker, so one retry reaches the current deployment.
+    bytes = await fetchVerifiedRegistryBytes({
+      declaration,
+      fetchImpl,
+      cryptoImpl,
+      cache: "no-store",
+    });
   }
   let registry;
   try {
