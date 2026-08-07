@@ -10,15 +10,103 @@ const MODEL_IDS = Object.freeze({
   player: "characters:variant-b",
   drivableCar: "cars:sedan",
 });
-const TRAFFIC_MODEL_IDS = new Set([
+const SMALL_VEHICLE_MODEL_IDS = Object.freeze([
+  "cars:kart-oobi",
+  "cars:kart-oodi",
+  "cars:kart-ooli",
+  "cars:kart-oopi",
+  "cars:kart-oozi",
+]);
+const CAR_MODEL_IDS = Object.freeze([
   "cars:sedan",
   "cars:taxi",
   "cars:hatchback-sports",
+  "cars:sedan-sports",
+  "cars:suv",
+  "cars:suv-luxury",
+  "cars:van",
+  "cars:truck",
+  "cars:truck-flat",
+  "cars:delivery",
+  "cars:delivery-flat",
+  "cars:ambulance",
+  "cars:firetruck",
+  "cars:garbage-truck",
+  "cars:police",
+  "cars:race",
+  "cars:race-future",
+  "cars:tractor",
+  "cars:tractor-shovel",
+  "cars:tractor-police",
+]);
+const TRAFFIC_MODELS_BY_KIND = Object.freeze({
+  "small-vehicle": SMALL_VEHICLE_MODEL_IDS,
+  car: CAR_MODEL_IDS,
+});
+const TRAFFIC_MODEL_IDS = new Set([
+  ...SMALL_VEHICLE_MODEL_IDS,
+  ...CAR_MODEL_IDS,
+]);
+const LARGE_VEHICLE_MODEL_IDS = new Set([
+  "cars:ambulance",
+  "cars:delivery-flat",
+  "cars:delivery",
+  "cars:firetruck",
+  "cars:garbage-truck",
+]);
+const TRACTOR_MODEL_IDS = new Set([
+  "cars:tractor",
+  "cars:tractor-shovel",
+  "cars:tractor-police",
 ]);
 const TARGET_DIMENSIONS = Object.freeze({
   player: { width: 0.95, height: 1.72, length: 0.82 },
   car: { width: 1.72, height: 1.48, length: 3.72 },
+  largeVehicle: { width: 2.05, height: 2.2, length: 4.6 },
+  smallVehicle: { width: 0.95, height: 1.3, length: 1.6 },
+  tractor: { width: 1.9, height: 2.1, length: 3.2 },
 });
+
+function targetDimensionsForTrafficModel(modelId) {
+  if (SMALL_VEHICLE_MODEL_IDS.includes(modelId)) {
+    return TARGET_DIMENSIONS.smallVehicle;
+  }
+  if (LARGE_VEHICLE_MODEL_IDS.has(modelId)) {
+    return TARGET_DIMENSIONS.largeVehicle;
+  }
+  if (TRACTOR_MODEL_IDS.has(modelId)) return TARGET_DIMENSIONS.tractor;
+  return TARGET_DIMENSIONS.car;
+}
+
+/** Binds renderer-neutral traffic kinds to exact admitted Kenney models. */
+export function createKenneyAmbientTrafficPresentation(trafficRoutes) {
+  if (!Array.isArray(trafficRoutes) || trafficRoutes.length > 64) {
+    throw new Error("The Kenney ambient traffic roster is invalid.");
+  }
+  const nextIndexByKind = new Map();
+  const ids = new Set();
+  return Object.freeze(
+    trafficRoutes.map((route) => {
+      const models = TRAFFIC_MODELS_BY_KIND[route?.trafficKind];
+      if (
+        typeof route?.id !== "string" ||
+        route.id.length < 1 ||
+        route.id.length > 128 ||
+        ids.has(route.id) ||
+        !models
+      ) {
+        throw new Error("The Kenney ambient traffic roster is invalid.");
+      }
+      ids.add(route.id);
+      const index = nextIndexByKind.get(route.trafficKind) ?? 0;
+      nextIndexByKind.set(route.trafficKind, index + 1);
+      return Object.freeze({
+        ...route,
+        modelId: models[index % models.length],
+      });
+    }),
+  );
+}
 
 function normalizedError(value) {
   return value instanceof Error
@@ -31,6 +119,28 @@ async function sha256Hex(bytes, cryptoImpl) {
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+async function runBounded(values, concurrency, task) {
+  let nextIndex = 0;
+  let firstError = null;
+  const workers = Array.from(
+    { length: Math.min(concurrency, values.length) },
+    async () => {
+      while (firstError === null) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= values.length) return;
+        try {
+          await task(values[index]);
+        } catch (caught) {
+          firstError = normalizedError(caught);
+        }
+      }
+    },
+  );
+  await Promise.all(workers);
+  if (firstError) throw firstError;
 }
 
 async function defaultFetchAsset(descriptor, fetchImpl) {
@@ -188,6 +298,28 @@ function finitePose(pose) {
   );
 }
 
+function validTrafficUpdate(traffic, presentedTrafficRouteById) {
+  if (
+    !Array.isArray(traffic) ||
+    traffic.length !== presentedTrafficRouteById.size
+  ) {
+    return false;
+  }
+  const ids = new Set();
+  for (const pose of traffic) {
+    if (
+      !finitePose(pose) ||
+      typeof pose.id !== "string" ||
+      ids.has(pose.id) ||
+      pose.trafficKind !== presentedTrafficRouteById.get(pose.id)?.trafficKind
+    ) {
+      return false;
+    }
+    ids.add(pose.id);
+  }
+  return ids.size === presentedTrafficRouteById.size;
+}
+
 /**
  * Loads the exact registered character and car models. Everything here
  * is cosmetic; movement, collision, saves, and vehicle authority stay inward.
@@ -217,7 +349,7 @@ export async function createBabylonKenneyActors({
         typeof drivableCarAnchor.vehicleId !== "string" ||
         typeof drivableCarAnchor.kind !== "string")) ||
     !Array.isArray(trafficRoutes) ||
-    trafficRoutes.length > 12 ||
+    trafficRoutes.length > 64 ||
     typeof cryptoImpl?.subtle?.digest !== "function" ||
     typeof loadCatalogue !== "function" ||
     (fetchAsset !== null && typeof fetchAsset !== "function") ||
@@ -230,37 +362,46 @@ export async function createBabylonKenneyActors({
   const readAsset =
     fetchAsset ?? ((descriptor) => defaultFetchAsset(descriptor, fetchImpl));
   const catalogue = await loadCatalogue({ baseUrl });
-  const requestedIds = new Set(Object.values(MODEL_IDS));
-  for (const route of trafficRoutes) {
-    if (
-      !TRAFFIC_MODEL_IDS.has(route?.modelId) ||
-      typeof route.id !== "string"
-    ) {
-      throw new Error("Ambient traffic requested an unsupported Kenney car.");
-    }
-    requestedIds.add(route.modelId);
+  const presentedTrafficRoutes =
+    createKenneyAmbientTrafficPresentation(trafficRoutes);
+  const presentedTrafficRouteById = new Map(
+    presentedTrafficRoutes.map((route) => [route.id, route]),
+  );
+  const playerDescriptor = catalogue?.assetsById?.[MODEL_IDS.player];
+  if (!playerDescriptor || playerDescriptor.mediaType !== "model/gltf-binary") {
+    throw new Error(
+      `The verified Kenney catalogue is missing ${MODEL_IDS.player}.`,
+    );
   }
-  const models = [...requestedIds].map((id) => {
+  const requestedOptionalIds = new Set(
+    drivableCarAnchor ? [MODEL_IDS.drivableCar] : [],
+  );
+  for (const route of presentedTrafficRoutes) {
+    requestedOptionalIds.add(route.modelId);
+  }
+  const optionalModelFailures = new Map();
+  const optionalModels = [];
+  for (const id of requestedOptionalIds) {
     const descriptor = catalogue?.assetsById?.[id];
     if (!descriptor || descriptor.mediaType !== "model/gltf-binary") {
-      throw new Error(`The verified Kenney catalogue is missing ${id}.`);
+      optionalModelFailures.set(
+        id,
+        new Error(`The verified Kenney catalogue is missing ${id}.`),
+      );
+      continue;
     }
-    return descriptor;
-  });
-  const dependencies = [
-    ...new Set(models.flatMap(({ dependencies: values }) => values)),
-  ].map((id) => {
-    const descriptor = catalogue.assetsById[id];
-    if (!descriptor || descriptor.mediaType !== "image/png") {
-      throw new Error(`The verified Kenney catalogue is missing ${id}.`);
-    }
-    return descriptor;
-  });
+    optionalModels.push(descriptor);
+  }
 
   const containers = new Map();
   const dependencyUrls = new Map();
+  const dependencyLoads = new Map();
   const ownedObjectUrls = new Set();
   const actors = new Map();
+  const trafficActorIds = new Set();
+  const trafficFailedModelIds = new Set();
+  let optionalInstanceFailureCount = 0;
+  let drivableCarState = drivableCarAnchor ? "unavailable" : "not-requested";
   let disposed = false;
   const disposeLoaded = () => {
     for (const actor of actors.values()) actor.dispose();
@@ -278,8 +419,14 @@ export async function createBabylonKenneyActors({
     dependencyUrls.clear();
   };
 
-  try {
-    for (const descriptor of dependencies) {
+  const loadDependency = (id) => {
+    const pending = dependencyLoads.get(id);
+    if (pending) return pending;
+    const load = (async () => {
+      const descriptor = catalogue.assetsById[id];
+      if (!descriptor || descriptor.mediaType !== "image/png") {
+        throw new Error(`The verified Kenney catalogue is missing ${id}.`);
+      }
       const bytes = await readAsset(descriptor);
       if (
         bytes.byteLength !== descriptor.bytes ||
@@ -292,76 +439,118 @@ export async function createBabylonKenneyActors({
       );
       ownedObjectUrls.add(objectUrl);
       dependencyUrls.set(descriptor.id, objectUrl);
-    }
-    for (const descriptor of models) {
-      const bytes = await readAsset(descriptor);
-      if (
-        bytes.byteLength !== descriptor.bytes ||
-        (await sha256Hex(bytes, cryptoImpl)) !== descriptor.sha256
-      ) {
-        throw new Error(`${descriptor.id} failed its integrity check.`);
-      }
-      const admittedDependencies = new Map(
-        descriptor.dependencies.map((id) => [
-          catalogue.assetsById[id].url,
-          dependencyUrls.get(id),
-        ]),
-      );
-      const container = await loadContainer(
-        bytes,
-        scene,
-        descriptor,
-        admittedDependencies,
-      );
-      if (
-        !container ||
-        typeof container.instantiateModelsToScene !== "function"
-      ) {
-        throw new Error(`${descriptor.id} did not load as a reusable model.`);
-      }
-      containers.set(descriptor.id, container);
-    }
+    })();
+    dependencyLoads.set(id, load);
+    return load;
+  };
 
-    const create = (
+  const loadModel = async (descriptor) => {
+    await Promise.all(descriptor.dependencies.map(loadDependency));
+    const bytes = await readAsset(descriptor);
+    if (
+      bytes.byteLength !== descriptor.bytes ||
+      (await sha256Hex(bytes, cryptoImpl)) !== descriptor.sha256
+    ) {
+      throw new Error(`${descriptor.id} failed its integrity check.`);
+    }
+    const admittedDependencies = new Map(
+      descriptor.dependencies.map((id) => [
+        catalogue.assetsById[id].url,
+        dependencyUrls.get(id),
+      ]),
+    );
+    const container = await loadContainer(
+      bytes,
+      scene,
+      descriptor,
+      admittedDependencies,
+    );
+    if (
+      !container ||
+      typeof container.instantiateModelsToScene !== "function"
+    ) {
+      disposeBestEffort(container);
+      throw new Error(`${descriptor.id} did not load as a reusable model.`);
+    }
+    containers.set(descriptor.id, container);
+  };
+
+  const create = (
+    instanceId,
+    assetId,
+    targetDimensions,
+    parent = presentationRoot,
+    vehiclePickProxy = null,
+  ) => {
+    const descriptor = catalogue.assetsById[assetId];
+    const actor = instantiate({
+      scene,
+      container: containers.get(assetId),
+      descriptor,
       instanceId,
-      assetId,
       targetDimensions,
-      parent = presentationRoot,
-      vehiclePickProxy = null,
-    ) => {
-      const descriptor = catalogue.assetsById[assetId];
-      const actor = instantiate({
-        scene,
-        container: containers.get(assetId),
-        descriptor,
-        instanceId,
-        targetDimensions,
-        parent,
-        vehiclePickProxy,
-      });
-      actors.set(instanceId, actor);
-      return actor;
-    };
+      parent,
+      vehiclePickProxy,
+    });
+    actors.set(instanceId, actor);
+    return actor;
+  };
+
+  try {
+    // The walking character is the sole required actor presentation. Verify,
+    // decode, and instantiate it before attempting any optional vehicle model.
+    await loadModel(playerDescriptor);
     create(
       "local-player-character",
       MODEL_IDS.player,
       TARGET_DIMENSIONS.player,
     );
-    if (drivableCarAnchor) {
-      const car = create(
-        "local-drivable-car-model",
-        MODEL_IDS.drivableCar,
-        TARGET_DIMENSIONS.car,
-        drivableCarAnchor.root,
-        {
-          vehicleId: drivableCarAnchor.vehicleId,
-          kind: drivableCarAnchor.kind,
-        },
-      );
-      car.wrapper.rotation.y = Math.PI;
+
+    await runBounded(optionalModels, 4, async (descriptor) => {
+      try {
+        await loadModel(descriptor);
+      } catch (caught) {
+        optionalModelFailures.set(descriptor.id, normalizedError(caught));
+      }
+    });
+
+    if (
+      drivableCarAnchor &&
+      !optionalModelFailures.has(MODEL_IDS.drivableCar)
+    ) {
+      try {
+        const car = create(
+          "local-drivable-car-model",
+          MODEL_IDS.drivableCar,
+          TARGET_DIMENSIONS.car,
+          drivableCarAnchor.root,
+          {
+            vehicleId: drivableCarAnchor.vehicleId,
+            kind: drivableCarAnchor.kind,
+          },
+        );
+        car.wrapper.rotation.y = Math.PI;
+        drivableCarState = "ready";
+      } catch {
+        optionalInstanceFailureCount += 1;
+      }
     }
-    for (const route of trafficRoutes) {
-      create(route.id, route.modelId, TARGET_DIMENSIONS.car, presentationRoot);
+    for (const route of presentedTrafficRoutes) {
+      if (optionalModelFailures.has(route.modelId)) {
+        trafficFailedModelIds.add(route.modelId);
+        continue;
+      }
+      try {
+        create(
+          route.id,
+          route.modelId,
+          targetDimensionsForTrafficModel(route.modelId),
+          presentationRoot,
+        );
+        trafficActorIds.add(route.id);
+      } catch {
+        optionalInstanceFailureCount += 1;
+      }
     }
   } catch (caught) {
     disposeLoaded();
@@ -370,13 +559,43 @@ export async function createBabylonKenneyActors({
 
   return Object.freeze({
     getSnapshot() {
+      const trafficCount = disposed ? 0 : trafficActorIds.size;
+      const trafficRequestedCount = presentedTrafficRoutes.length;
+      const trafficFailedCount = disposed
+        ? 0
+        : trafficRequestedCount - trafficActorIds.size;
+      const trafficState = disposed
+        ? "disposed"
+        : trafficRequestedCount === 0
+          ? "not-requested"
+          : trafficCount === trafficRequestedCount
+            ? "ready"
+            : trafficCount === 0
+              ? "unavailable"
+              : "degraded";
+      const optionalFailureCount =
+        optionalModelFailures.size + optionalInstanceFailureCount;
       return Object.freeze({
-        schemaVersion: 1,
-        state: disposed ? "disposed" : "ready",
+        schemaVersion: 2,
+        state: disposed
+          ? "disposed"
+          : optionalFailureCount > 0
+            ? "degraded"
+            : "ready",
+        playerState: disposed ? "disposed" : "ready",
         playerCount: disposed ? 0 : 1,
         companionCount: 0,
-        trafficCount: disposed ? 0 : trafficRoutes.length,
-        drivableCarAssetBacked: !disposed && Boolean(drivableCarAnchor),
+        trafficState,
+        trafficCount,
+        trafficRequestedCount,
+        trafficFailedCount,
+        trafficFailedModelCount: trafficFailedModelIds.size,
+        drivableCarState: disposed ? "disposed" : drivableCarState,
+        drivableCarAssetBacked: !disposed && drivableCarState === "ready",
+        optionalFailureCount,
+        failedOptionalModelIds: Object.freeze(
+          [...optionalModelFailures.keys()].sort(),
+        ),
       });
     },
     getRoot(instanceId) {
@@ -389,14 +608,7 @@ export async function createBabylonKenneyActors({
         !["stopped", "turning", "walking", "sprinting"].includes(
           player.motion,
         ) ||
-        !Array.isArray(traffic) ||
-        traffic.length !== trafficRoutes.length ||
-        traffic.some(
-          (pose) =>
-            !finitePose(pose) ||
-            typeof pose.id !== "string" ||
-            !TRAFFIC_MODEL_IDS.has(pose.modelId),
-        ) ||
+        !validTrafficUpdate(traffic, presentedTrafficRouteById) ||
         typeof walking !== "boolean" ||
         !Number.isFinite(playerPresentationScale) ||
         playerPresentationScale < 0.5 ||
@@ -417,8 +629,7 @@ export async function createBabylonKenneyActors({
       );
       for (const pose of traffic) {
         const actor = actors.get(pose.id);
-        if (!actor) throw new Error("The Kenney traffic pose is invalid.");
-        setPose(actor, pose);
+        if (actor) setPose(actor, pose);
       }
     },
     dispose() {
@@ -432,4 +643,5 @@ export async function createBabylonKenneyActors({
 export const KENNEY_ACTOR_ASSET_IDS = Object.freeze({
   ...MODEL_IDS,
   traffic: Object.freeze([...TRAFFIC_MODEL_IDS]),
+  trafficByKind: TRAFFIC_MODELS_BY_KIND,
 });

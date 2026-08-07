@@ -96,6 +96,7 @@ const persistence = curatorReviewMode
       createDefaultState: createSoloState,
       validateState: validateSoloState,
       migrateState: migrateSoloState,
+      probeRemote: import.meta.env.VITE_VINCITY_LOCAL_ONLY !== "true",
     });
 
 let gameState;

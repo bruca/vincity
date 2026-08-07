@@ -45,10 +45,22 @@ test("ambient traffic routes and poses are bounded and deterministic", async () 
     true,
   );
   assert.equal(
-    routes.every(({ modelId }) =>
-      ["cars:sedan", "cars:taxi", "cars:hatchback-sports"].includes(modelId),
+    routes.every(
+      (route, index) =>
+        route.id === `ambient-traffic-${String(index + 1).padStart(2, "0")}` &&
+        ["small-vehicle", "car"].includes(route.trafficKind) &&
+        !Object.hasOwn(route, "assetId") &&
+        !Object.hasOwn(route, "modelId"),
     ),
     true,
+  );
+  assert.equal(
+    routes.filter(({ trafficKind }) => trafficKind === "small-vehicle").length,
+    4,
+  );
+  assert.equal(
+    routes.filter(({ trafficKind }) => trafficKind === "car").length,
+    2,
   );
 
   const first = ambientTrafficPoses(routes, 12.5);
@@ -62,17 +74,73 @@ test("ambient traffic routes and poses are bounded and deterministic", async () 
           Number.isFinite,
         ) &&
         pose.headingRad >= 0 &&
-        pose.headingRad < Math.PI * 2,
+        pose.headingRad < Math.PI * 2 &&
+        ["small-vehicle", "car"].includes(pose.trafficKind) &&
+        !Object.hasOwn(pose, "assetId") &&
+        !Object.hasOwn(pose, "modelId"),
     ),
     true,
   );
   assert.equal(Object.isFrozen(first), true);
 });
 
+test("the asset-neutral Nha Trang roster favors stylized small vehicles", async () => {
+  const { NHA_TRANG_AMBIENT_TRAFFIC_PROFILE, createAmbientTrafficRoster } =
+    await import("../src/game/ambientTraffic.mjs");
+  const roster = createAmbientTrafficRoster({
+    vehicleCount: 8,
+    seed: "fixture",
+  });
+  assert.deepEqual(
+    roster,
+    createAmbientTrafficRoster({ vehicleCount: 8, seed: "fixture" }),
+  );
+  assert.equal(roster.profileId, NHA_TRANG_AMBIENT_TRAFFIC_PROFILE.id);
+  assert.deepEqual(roster.policy, {
+    authority: "none",
+    collision: "none",
+    persistence: "none",
+    geographicTruth: false,
+  });
+  assert.equal(roster.entries.length, 8);
+  assert.equal(
+    roster.entries.filter(({ kind }) => kind === "small-vehicle").length,
+    5,
+  );
+  assert.equal(roster.entries.filter(({ kind }) => kind === "car").length, 3);
+  assert.equal(
+    roster.entries.every(
+      (entry, index) =>
+        entry.id === `ambient-traffic-${String(index + 1).padStart(2, "0")}` &&
+        ["small-vehicle", "car"].includes(entry.kind) &&
+        !Object.hasOwn(entry, "assetId") &&
+        !Object.hasOwn(entry, "modelId"),
+    ),
+    true,
+  );
+  assert.equal(Object.isFrozen(roster), true);
+  assert.equal(Object.isFrozen(roster.entries), true);
+  assert.equal(Object.isFrozen(roster.entries[0]), true);
+
+  const expanded = createAmbientTrafficRoster({
+    vehicleCount: 51,
+    seed: "expanded-fixture",
+  });
+  assert.equal(
+    expanded.entries.filter(({ kind }) => kind === "small-vehicle").length,
+    31,
+  );
+  assert.equal(
+    expanded.entries.filter(({ kind }) => kind === "car").length,
+    20,
+  );
+});
+
 test("ambient traffic rejects malformed inputs", async () => {
   const {
     AMBIENT_TRAFFIC_LIMITS,
     ambientTrafficPoses,
+    createAmbientTrafficRoster,
     createAmbientTrafficRoutes,
   } = await import("../src/game/ambientTraffic.mjs");
   assert.throws(() => createAmbientTrafficRoutes(null), TypeError);
@@ -80,6 +148,27 @@ test("ambient traffic rejects malformed inputs", async () => {
     () =>
       createAmbientTrafficRoutes(navigation(), {
         vehicleCount: AMBIENT_TRAFFIC_LIMITS.maximumVehicles + 1,
+      }),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      createAmbientTrafficRoster({
+        vehicleCount: AMBIENT_TRAFFIC_LIMITS.maximumVehicles + 1,
+      }),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      createAmbientTrafficRoster({
+        profile: {
+          schemaVersion: 1,
+          id: "invalid",
+          weights: [
+            { kind: "small-vehicle", weight: 3 },
+            { kind: "small-vehicle", weight: 2 },
+          ],
+        },
       }),
     TypeError,
   );

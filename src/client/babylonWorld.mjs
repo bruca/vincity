@@ -1516,9 +1516,25 @@ export async function createBabylonWorld({
       vehicleAnchorFactory.generatedMeshCount,
     );
     ambientTrafficRoutes = createAmbientTrafficRoutes(navigation, {
-      vehicleCount: 8,
-      seed: `${manifest.releaseId}:${manifest.packId}:ambient-traffic-v1`,
+      vehicleCount: 51,
+      seed: `${manifest.releaseId}:${manifest.packId}:ambient-traffic-v2`,
     });
+    canvas.dataset.ambientTrafficSmallVehicleCount = String(
+      ambientTrafficRoutes.filter(
+        ({ trafficKind }) => trafficKind === "small-vehicle",
+      ).length,
+    );
+    canvas.dataset.ambientTrafficCarCount = String(
+      ambientTrafficRoutes.filter(({ trafficKind }) => trafficKind === "car")
+        .length,
+    );
+    canvas.dataset.ambientTrafficRequestedCount = String(
+      ambientTrafficRoutes.length,
+    );
+    canvas.dataset.kenneyActorState = "loading";
+    canvas.dataset.kenneyPlayerState = "loading";
+    canvas.dataset.ambientTrafficState = "loading";
+    canvas.dataset.kenneyDrivableCarState = "loading";
     try {
       const car = vehicleFleetSession.state.vehicles.find(
         ({ archetypeId }) => archetypeId === "car",
@@ -1532,27 +1548,46 @@ export async function createBabylonWorld({
       });
       const actorSnapshot = kenneyActors.getSnapshot();
       canvas.dataset.kenneyActorState = actorSnapshot.state;
+      canvas.dataset.kenneyPlayerState = actorSnapshot.playerState;
       canvas.dataset.kenneyPlayerCount = String(actorSnapshot.playerCount);
       canvas.dataset.kenneyCompanionCount = String(
         actorSnapshot.companionCount,
       );
-      canvas.dataset.ambientTrafficState = actorSnapshot.state;
+      canvas.dataset.ambientTrafficState = actorSnapshot.trafficState;
       canvas.dataset.ambientTrafficCount = String(actorSnapshot.trafficCount);
+      canvas.dataset.ambientTrafficRequestedCount = String(
+        actorSnapshot.trafficRequestedCount,
+      );
+      canvas.dataset.ambientTrafficFailedCount = String(
+        actorSnapshot.trafficFailedCount,
+      );
+      canvas.dataset.ambientTrafficFailedModelCount = String(
+        actorSnapshot.trafficFailedModelCount,
+      );
+      canvas.dataset.kenneyDrivableCarState = actorSnapshot.drivableCarState;
       canvas.dataset.kenneyDrivableCarAssetBacked = String(
         actorSnapshot.drivableCarAssetBacked,
       );
+      canvas.dataset.kenneyOptionalActorFailureCount = String(
+        actorSnapshot.optionalFailureCount,
+      );
     } catch (caught) {
       const error = normalizedError(caught);
-      console.error(
-        "Vincity left optional asset-backed actors unavailable after a Kenney actor failure.",
-        error,
-      );
       canvas.dataset.kenneyActorState = "error";
+      canvas.dataset.kenneyPlayerState = "error";
+      canvas.dataset.kenneyPlayerCount = "0";
       canvas.dataset.kenneyCompanionCount = "0";
-      canvas.dataset.ambientTrafficState = "error";
+      canvas.dataset.ambientTrafficState = "unavailable";
       canvas.dataset.ambientTrafficCount = "0";
+      canvas.dataset.ambientTrafficFailedCount = String(
+        ambientTrafficRoutes.length,
+      );
+      canvas.dataset.ambientTrafficFailedModelCount = "0";
+      canvas.dataset.kenneyDrivableCarState = "unavailable";
       canvas.dataset.kenneyDrivableCarAssetBacked = "false";
+      canvas.dataset.kenneyOptionalActorFailureCount = "0";
       canvas.dataset.kenneyActorLastError = error.message;
+      throw error;
     }
     worldLabels = createWorldLabels({
       canvas,

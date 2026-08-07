@@ -79,10 +79,12 @@ downloaded on 2026-08-04:
   complete building GLBs and one shared colour-map texture;
 - [City Kit (Roads) 2.0](https://kenney.nl/assets/city-kit-roads): eight road
   or street-furniture GLBs and one shared colour-map texture;
-- [Car Kit 3.1](https://kenney.nl/assets/car-kit): the sedan, taxi, and sports
-  hatchback GLBs plus their shared colour-map texture from the exact
+- [Car Kit 3.1](https://kenney.nl/assets/car-kit): all 25 complete vehicle GLBs
+  plus their shared colour-map texture from the exact
   4,814,237-byte archive whose SHA-256 is
-  `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4`;
+  `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4`.
+  Its five front-row `kart-*` models are go-karts with static drivers, not
+  motorcycles or scooters;
 - [Modular Buildings 2.1](https://kenney.nl/assets/modular-buildings): seven
   complete sample-building GLBs and one shared colour-map texture;
 - [Retro Urban Kit 2.0](https://kenney.nl/assets/retro-urban-kit): fourteen

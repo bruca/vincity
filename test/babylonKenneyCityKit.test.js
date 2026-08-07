@@ -270,6 +270,60 @@ test("Kenney source bytes are fetched only from their exact same-origin registra
   );
 });
 
+test("catalogue assets validate decoded bytes after compressed transfer", async () => {
+  const modelBytes = Buffer.from("verified decoded model bytes");
+  const descriptor = runtimeDescriptor({
+    id: "nature:compressed-model",
+    bytes: modelBytes,
+    kind: "tree",
+    path: "models/compressed-model.glb",
+  });
+  const requests = [];
+  const roots = [];
+  const adapter = await createBabylonKenneyCityKit({
+    scene: {},
+    semantic: { features: [] },
+    baseUrl: "https://vincity.test/game/",
+    cryptoImpl: webcrypto,
+    loadCatalogue: async () => runtimeCatalogue([descriptor]),
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return new Response(modelBytes, {
+        headers: {
+          "content-encoding": "gzip",
+          "content-length": "9",
+        },
+      });
+    },
+    createLayout: () => [
+      {
+        instanceId: "compressed-model-one",
+        assetId: descriptor.id,
+        featureId: "green-one",
+        position: { x: 0, y: 0, z: 0 },
+        yawRad: 0,
+        uniformScale: 1,
+      },
+    ],
+    loadContainer: async (_bytes, _scene, assetDescriptor) =>
+      fakeTemplate(assetDescriptor.id, roots),
+  });
+
+  assert.deepEqual(requests, [
+    {
+      url: descriptor.url,
+      options: {
+        cache: "no-cache",
+        credentials: "same-origin",
+        redirect: "error",
+      },
+    },
+  ]);
+  assert.equal(adapter.getSnapshot().templateCount, 1);
+  assert.equal(adapter.getSnapshot().instanceCount, 1);
+  adapter.dispose();
+});
+
 test("verified building sidecars require the pinned building registries and admitted prefab IDs", async () => {
   const { PINNED_KENNEY_REGISTRIES } =
     await import("../src/client/kenneyAssetCatalogue.mjs");

@@ -6,7 +6,14 @@
 - Archive: 4,814,237 bytes; SHA-256 `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4`
 - Archive inventory: 50 GLB models; exact `License.txt` retained as `LICENSE.txt`
 
-Vincity retains only the sedan, taxi, sport hatchback, and their referenced
-colour map. They are cosmetic models for the local drivable car and bounded
-ambient traffic. They do not define collision, ownership, navigation, road
-geometry, real traffic, or a real vehicle observation.
+Vincity retains all 25 complete vehicle GLBs and their referenced colour map.
+The other 25 GLBs in the archive are boxes, cones, debris, or separate wheel
+components and are not admitted as complete traffic actors. The admitted set
+contains ordinary cars, service and commercial vehicles, three tractors, and
+five `kart-*` models with static drivers.
+
+The five front-row preview models are go-karts, not bikes, scooters, mopeds, or
+motorcycles; the archive contains no two-wheel vehicle or bus. Vincity may use
+the karts only as clearly stylized small-vehicle placeholders. Every model is
+cosmetic: none defines collision, ownership, navigation, road geometry, real
+traffic, a real vehicle observation, or the logical scooter/car/bus fleet.

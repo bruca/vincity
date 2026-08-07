@@ -28,8 +28,8 @@ function registryUrl(declaration) {
     .href;
 }
 
-function responseWithUrl(bytes, url = "") {
-  const response = new Response(bytes, { status: 200 });
+function responseWithUrl(bytes, url = "", headers = undefined) {
+  const response = new Response(bytes, { status: 200, headers });
   if (!url) return response;
   return {
     ok: response.ok,
@@ -99,12 +99,12 @@ test("the runtime catalogue verifies and namespaces all pinned Kenney registries
   assert.equal(catalogue.schemaVersion, 1);
   assert.equal(catalogue.idConvention, "namespace:sourceAssetId");
   assert.equal(catalogue.registries.length, 12);
-  assert.equal(catalogue.assets.length, 104);
+  assert.equal(catalogue.assets.length, 126);
   assert.equal(
     catalogue.assets.filter(
       ({ mediaType }) => mediaType === "model/gltf-binary",
     ).length,
-    83,
+    105,
   );
   assert.equal(
     catalogue.assets.filter(({ mediaType }) => mediaType === "image/png")
@@ -138,6 +138,9 @@ test("the runtime catalogue verifies and namespaces all pinned Kenney registries
     "pets:colormap",
   ]);
   assert.deepEqual(catalogue.assetsById["cars:sedan"].dependencies, [
+    "cars:colormap",
+  ]);
+  assert.deepEqual(catalogue.assetsById["cars:kart-oobi"].dependencies, [
     "cars:colormap",
   ]);
   assert.deepEqual(catalogue.assetsById["characters:variant-a"].dependencies, [
@@ -207,6 +210,43 @@ test("registry bytes are bounded and hashed before JSON parsing", async (t) => {
       /failed its SHA-256 check/,
     );
   });
+
+  await t.test(
+    "compressed transfer length describes encoded bytes",
+    async () => {
+      const catalogue = await loadVerifiedKenneyAssetCatalogue({
+        baseUrl: BASE_URL,
+        cryptoImpl: webcrypto,
+        registryDeclarations: [declaration],
+        fetchImpl: async () =>
+          responseWithUrl(original, "", {
+            "content-encoding": "gzip",
+            "content-length": "2513",
+          }),
+      });
+
+      assert.equal(catalogue.registries[0].registryId, declaration.registryId);
+    },
+  );
+
+  await t.test(
+    "identity transfer length remains an early integrity check",
+    async () => {
+      await assert.rejects(
+        loadVerifiedKenneyAssetCatalogue({
+          baseUrl: BASE_URL,
+          cryptoImpl: webcrypto,
+          registryDeclarations: [declaration],
+          fetchImpl: async () =>
+            responseWithUrl(original, "", {
+              "content-encoding": "identity",
+              "content-length": String(original.byteLength - 1),
+            }),
+        }),
+        /failed its byte-size check/,
+      );
+    },
+  );
 
   for (const scenario of [
     {

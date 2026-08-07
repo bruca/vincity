@@ -22,7 +22,7 @@ do not match.
 | ----------------------------------------------------------------- | ----------------------------: | ----------------------: | ------------------------------------------------------------------ | ----------------------: |
 | [City Kit (Suburban)](https://kenney.nl/assets/city-kit-suburban) |                      2.0 / 40 |                      40 | `5869c35cf30b1c87bdb2d197b6d325eebadd2ef08ea27f04797e8e08d77a9a39` |      6 GLBs + 1 texture |
 | [City Kit (Roads)](https://kenney.nl/assets/city-kit-roads)       |                      2.0 / 70 |                      72 | `2c1644a293a85d98837ef788b0cbc4b9d53dffb1280fbe9a4f927b644aaba4b0` |      8 GLBs + 1 texture |
-| [Car Kit](https://kenney.nl/assets/car-kit)                       |                      3.1 / 45 |                      50 | `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4` |      3 GLBs + 1 texture |
+| [Car Kit](https://kenney.nl/assets/car-kit)                       |                      3.1 / 45 |                      50 | `fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4` |     25 GLBs + 1 texture |
 | [Modular Buildings](https://kenney.nl/assets/modular-buildings)   |                     2.1 / 100 |                     108 | `47e1614686b4c0fe55190e88b22ff2b8b10935edf61f37f478a9b6a99477edc6` |      7 GLBs + 1 texture |
 | [Retro Urban Kit](https://kenney.nl/assets/retro-urban-kit)       |                     2.0 / 120 |                     124 | `19201cbcb0d90080dfc33b54f5b4be2089de927c2a23274180798e7166d6b6ca` |   14 GLBs + 11 textures |
 | [Nature Kit](https://kenney.nl/assets/nature-kit)                 |                     1.0 / 330 |                     329 | `fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d` |  10 self-contained GLBs |
@@ -73,11 +73,19 @@ Registry:
 
 ### Car Kit
 
-The admitted `sedan` replaces the generated compact-car presentation while
-`taxi` and `hatchback-sports` provide deterministic cosmetic road traffic.
-They remain non-authoritative art: the existing gameplay profile, collision,
-save identity, and entry rules still own the drivable car, and ambient cars do
-not assert real traffic or participate in collision.
+All 25 complete vehicle GLBs are admitted: 17 road/service/commercial models,
+five `kart-*` models with static drivers, and three tractors. The other 25 GLBs
+in the archive are boxes, cones, debris, and separate wheel components and are
+not complete traffic actors. The `sedan` remains the local drivable-car
+presentation; a deterministic 51-entry ambient roster cycles every complete
+model once and repeats the five front-row karts to produce 31 stylized
+`small-vehicle` entries and 20 cars.
+
+The front-row models are four-wheel go-karts, not bikes, scooters, mopeds, or
+motorcycles, and the archive has no bus. They are therefore explicit small-
+vehicle placeholders rather than evidence of Nha Trang traffic. Every ambient
+actor remains non-authoritative, non-colliding, and unsaved; gameplay profiles,
+collision, save identity, and entry rules remain separate.
 
 Registry:
 [`car-kit/asset-registry.json`](../src/client/public/vendor/kenney/car-kit/asset-registry.json)

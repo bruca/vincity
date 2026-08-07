@@ -36,6 +36,11 @@ requests the deployed index, manifest, worker, Vite catalogue, entry script,
 stylesheet, and current v3 world manifest below that exact Pages subpath. A
 workflow is not a successful Pages release until this smoke job passes; a
 failed or cancelled custom workflow leaves no new verified artifact to serve.
+The Pages package step also sets the public `VITE_VINCITY_LOCAL_ONLY=true`
+build boundary. That static client enters the visibly identified local Solo
+Realm directly and never requests the absent `/api/v1/player-state` service.
+Other builds retain the default API probe, 404/405-or-network fallback, and
+visible failure for real server errors.
 
 Pull-request dependency review also requires **Settings → Security → Advanced
 Security → Dependency graph** to be enabled. The workflow intentionally fails
@@ -62,8 +67,10 @@ built client targets JavaScript chunks below 440,000 bytes and fails closed if
 any emitted JavaScript chunk exceeds 500,000 bytes; source maps and immutable
 world assets are measured by their own gates. A
 built-in Kenney registry or asset request revalidates any browser HTTP-cache
-entry before its byte-size and digest checks; a stale entry therefore cannot
-masquerade as the newly registered asset. A
+entry before its decoded byte-size and digest checks; compressed HTTP transfer
+lengths are not treated as decoded representation sizes, while the bounded
+decoded stream and SHA-256 remain authoritative. A stale entry therefore
+cannot masquerade as the newly registered asset. A
 built client discovers every direct Kenney `asset-registry.json`, verifies each
 registered model, texture, licence, and retained source-evidence file by size
 and SHA-256, and adds that bounded same-origin closure to the versioned

@@ -37,6 +37,7 @@ jobs:
       - name: Package static client from verified world
         env:
           VINCITY_DEPLOY_REVISION: ${{ github.sha }}
+          VITE_VINCITY_LOCAL_ONLY: "true"
         run: npm run build:client:from-verified-world
       - name: Validate static Pages artifact
         run: npm run validate:static-client

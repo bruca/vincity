@@ -342,6 +342,7 @@ if (
   pagesBuildCommands.length !== requiredPagesBuildCommands.length + 1 ||
   pagesBuildCommands[0] !== "npm ci" ||
   pagesPackageStep?.env?.VINCITY_DEPLOY_REVISION !== "${{ github.sha }}" ||
+  pagesPackageStep?.env?.VITE_VINCITY_LOCAL_ONLY !== "true" ||
   pagesDeploy?.needs !== "build" ||
   pagesDeploy?.outputs?.page_url !==
     "${{ steps.deployment.outputs.page_url }}" ||

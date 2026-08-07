@@ -103,6 +103,7 @@ test("the browser opens only v3 and migrates a retired Solo save", async ({
   await expect(canvas).toHaveAttribute("data-first-city-frame-state", "ready");
   await expect(canvas).toHaveAttribute("data-kenney-sky-state", "ready");
   await expect(canvas).toHaveAttribute("data-kenney-actor-state", "ready");
+  await expect(canvas).toHaveAttribute("data-kenney-player-state", "ready");
   await expect(canvas).toHaveAttribute("data-scenic-backdrop-state", "ready");
   await expect(canvas).toHaveAttribute(
     "data-scenic-sea-state",
@@ -173,7 +174,32 @@ test("the browser opens only v3 and migrates a retired Solo save", async ({
   await expect(canvas).toHaveAttribute("data-shadow-motion-state", "disabled");
   await expect(canvas).toHaveAttribute("data-shadow-darkness", "1.00");
   await expect(canvas).toHaveAttribute("data-ambient-traffic-state", "ready");
-  await expect(canvas).toHaveAttribute("data-ambient-traffic-count", "8");
+  await expect(canvas).toHaveAttribute("data-ambient-traffic-count", "51");
+  await expect(canvas).toHaveAttribute(
+    "data-ambient-traffic-requested-count",
+    "51",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-ambient-traffic-failed-count",
+    "0",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-ambient-traffic-failed-model-count",
+    "0",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-drivable-car-state",
+    "ready",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-kenney-optional-actor-failure-count",
+    "0",
+  );
+  await expect(canvas).toHaveAttribute(
+    "data-ambient-traffic-small-vehicle-count",
+    "31",
+  );
+  await expect(canvas).toHaveAttribute("data-ambient-traffic-car-count", "20");
   await expect(canvas).toHaveAttribute(
     "data-overview-presentation-lod",
     "camera-distance-layout",

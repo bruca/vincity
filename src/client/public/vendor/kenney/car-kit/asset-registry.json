@@ -39,15 +39,15 @@
   },
   "documentation": {
     "path": "UPSTREAM_README.md",
-    "bytes": 722,
-    "sha256": "d0f09f78dbb2c070247d466b0e5eeeef2bdf2768b05d99a37ba9e2c03cdbd0d4"
+    "bytes": 1181,
+    "sha256": "24d28d9ab16debbde68272a545ec8c89528fce4c02d34c2225466209ae858e6e"
   },
   "usage": {
     "role": "cosmetic-local-car-and-ambient-traffic-templates",
     "geographicTruth": false,
     "collision": "none",
     "authoritativeFor": [],
-    "eligibility": "The selected cars may visually replace the generated local car and dress bounded deterministic ambient traffic; they cannot establish a real traffic observation, collision, vehicle ownership, navigation, or shared-world authority."
+    "eligibility": "The complete vehicles may visually replace the local car or dress bounded deterministic ambient traffic. The five go-karts are stylized small-vehicle placeholders, not bikes or scooters. No asset establishes a real traffic observation, collision, ownership, navigation, or shared-world authority."
   },
   "assets": [
     {
@@ -130,6 +130,472 @@
           -0.6499999761581421, -1.1920928966180355e-8, -1.4500000715255736
         ],
         "max": [0.6499999761581421, 1.099999988079071, 1.4000000715255738]
+      }
+    },
+    {
+      "id": "ambulance",
+      "path": "models/ambulance.glb",
+      "sourceArchivePath": "Models/GLB format/ambulance.glb",
+      "kind": "ambient-traffic-service-vehicle-template",
+      "semanticCategory": "generic-ambulance",
+      "mediaType": "model/gltf-binary",
+      "bytes": 233612,
+      "sha256": "9e429e2b6202c0d78d0c38b2adbaae6b77716bb2a0f6fbb2811556e1fb31edba",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.6499998807907104],
+        "max": [0.75, 1.8000000238418579, 1.5999998807907105]
+      }
+    },
+    {
+      "id": "delivery-flat",
+      "path": "models/delivery-flat.glb",
+      "sourceArchivePath": "Models/GLB format/delivery-flat.glb",
+      "kind": "ambient-traffic-commercial-vehicle-template",
+      "semanticCategory": "generic-flatbed-delivery-truck",
+      "mediaType": "model/gltf-binary",
+      "bytes": 214456,
+      "sha256": "2973152df7699767692ce890b3a0845a11333a52a23aa74b86a12ed443254c1b",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.6499998807907104],
+        "max": [0.75, 1.3499999284744262, 1.5999998807907105]
+      }
+    },
+    {
+      "id": "delivery",
+      "path": "models/delivery.glb",
+      "sourceArchivePath": "Models/GLB format/delivery.glb",
+      "kind": "ambient-traffic-commercial-vehicle-template",
+      "semanticCategory": "generic-box-delivery-truck",
+      "mediaType": "model/gltf-binary",
+      "bytes": 240264,
+      "sha256": "426a3e3a2c242c05c889b1445ba02ef95b2c8b7cd6f597e1275ef736a826014b",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.6499998807907104],
+        "max": [0.75, 1.6499998807907104, 1.5999998807907105]
+      }
+    },
+    {
+      "id": "firetruck",
+      "path": "models/firetruck.glb",
+      "sourceArchivePath": "Models/GLB format/firetruck.glb",
+      "kind": "ambient-traffic-service-vehicle-template",
+      "semanticCategory": "generic-fire-engine",
+      "mediaType": "model/gltf-binary",
+      "bytes": 232448,
+      "sha256": "c0c0a22809316536468da7e9c7f57b8ec1a8e387ec3a1cde032976c6d8a6c7a4",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.7500000000000014, -1.1920928966180355e-8, -1.7000001668930256
+        ],
+        "max": [0.7499999999999986, 1.7, 1.6999997077750004]
+      }
+    },
+    {
+      "id": "garbage-truck",
+      "path": "models/garbage-truck.glb",
+      "sourceArchivePath": "Models/GLB format/garbage-truck.glb",
+      "kind": "ambient-traffic-commercial-vehicle-template",
+      "semanticCategory": "generic-refuse-truck",
+      "mediaType": "model/gltf-binary",
+      "bytes": 268224,
+      "sha256": "6f2943e0ba4c6d86eb69a9243224259d6e0f169f474228439cda0579d49d3509",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.8000000119209261, -1.1920928966180355e-8, -1.6999999046325684
+        ],
+        "max": [0.8000000119209318, 1.600000023841858, 1.7499997854232787]
+      }
+    },
+    {
+      "id": "police",
+      "path": "models/police.glb",
+      "sourceArchivePath": "Models/GLB format/police.glb",
+      "kind": "ambient-traffic-service-vehicle-template",
+      "semanticCategory": "generic-police-car",
+      "mediaType": "model/gltf-binary",
+      "bytes": 195336,
+      "sha256": "a617b880594f56239b7ac4cf6fd4d74ebdae3ba6c5d842e77c76a5906eff352a",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.549999976158142],
+        "max": [0.75, 1.3000000238418579, 1.5499997077750207]
+      }
+    },
+    {
+      "id": "race-future",
+      "path": "models/race-future.glb",
+      "sourceArchivePath": "Models/GLB format/race-future.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "stylized-future-race-car",
+      "mediaType": "model/gltf-binary",
+      "bytes": 173164,
+      "sha256": "869e2a58d2c12de474e824aff137334491b8f234b97127cf23f1ea04e42deec6",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6000000238418579, -1.1920928966180355e-8, -1.329886198043824
+        ],
+        "max": [0.6000000238418579, 0.8325442790985107, 1.3298861980438226]
+      }
+    },
+    {
+      "id": "race",
+      "path": "models/race.glb",
+      "sourceArchivePath": "Models/GLB format/race.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "generic-race-car",
+      "mediaType": "model/gltf-binary",
+      "bytes": 167272,
+      "sha256": "e1408c4c6e135f5a39c5f34cbfbcac9ae21c5c491e793fdee74bccac8334d942",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6500000119209289, -1.1920928966180355e-8, -1.2798862457275395
+        ],
+        "max": [0.6500000119209289, 0.7325442790985107, 1.2798862457275386]
+      }
+    },
+    {
+      "id": "sedan-sports",
+      "path": "models/sedan-sports.glb",
+      "sourceArchivePath": "Models/GLB format/sedan-sports.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "sport-sedan",
+      "mediaType": "model/gltf-binary",
+      "bytes": 177676,
+      "sha256": "2889c428ca1dd9c975c3ff760eb8757883490410555ab60b818f712f583826d6",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6499999761581421, -1.1920928966180355e-8, -1.299999976158142
+        ],
+        "max": [0.6499999761581421, 1.0999999284744262, 1.2499999761581422]
+      }
+    },
+    {
+      "id": "suv-luxury",
+      "path": "models/suv-luxury.glb",
+      "sourceArchivePath": "Models/GLB format/suv-luxury.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "luxury-suv",
+      "mediaType": "model/gltf-binary",
+      "bytes": 175908,
+      "sha256": "9e2a79dc050189d4555a88d2e9da0f30ff946ba74f1d43b5b3bda3c193d1f7d7",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.4000000715255738],
+        "max": [0.75, 1.2999999523162842, 1.4500000715255736]
+      }
+    },
+    {
+      "id": "suv",
+      "path": "models/suv.glb",
+      "sourceArchivePath": "Models/GLB format/suv.glb",
+      "kind": "ambient-traffic-car-template",
+      "semanticCategory": "generic-suv",
+      "mediaType": "model/gltf-binary",
+      "bytes": 207572,
+      "sha256": "9df31f6e89e927a8176fc792aa125f0b19dc1ba29d2025bfef7c4f4d6ab1778a",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.3499999305371886],
+        "max": [0.75, 1.3000000238418579, 1.350000023841855]
+      }
+    },
+    {
+      "id": "truck-flat",
+      "path": "models/truck-flat.glb",
+      "sourceArchivePath": "Models/GLB format/truck-flat.glb",
+      "kind": "ambient-traffic-commercial-vehicle-template",
+      "semanticCategory": "generic-flatbed-pickup-truck",
+      "mediaType": "model/gltf-binary",
+      "bytes": 207424,
+      "sha256": "4279862f2442e96c6603c514edf50bfb932707545695d8c4747611cd3796cf3b",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.372557163238526],
+        "max": [0.75, 1.299999976158142, 1.3725570440292352]
+      }
+    },
+    {
+      "id": "truck",
+      "path": "models/truck.glb",
+      "sourceArchivePath": "Models/GLB format/truck.glb",
+      "kind": "ambient-traffic-commercial-vehicle-template",
+      "semanticCategory": "generic-pickup-truck",
+      "mediaType": "model/gltf-binary",
+      "bytes": 176360,
+      "sha256": "5e1bc66c343501dd7d5734b57e672dd949bf95d7abdce680c6508cef99d374f8",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.4999997854232787],
+        "max": [0.75, 1.299999976158142, 1.449999785423279]
+      }
+    },
+    {
+      "id": "van",
+      "path": "models/van.glb",
+      "sourceArchivePath": "Models/GLB format/van.glb",
+      "kind": "ambient-traffic-commercial-vehicle-template",
+      "semanticCategory": "generic-cargo-van",
+      "mediaType": "model/gltf-binary",
+      "bytes": 175664,
+      "sha256": "ed4ed56e8e5ed98db050af09ed2062b3b6bb7b93eab1e563cb6774b387b233a1",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [-0.75, -1.1920928966180355e-8, -1.4000001192092895],
+        "max": [0.75, 1.349999976158142, 1.3500001192092896]
+      }
+    },
+    {
+      "id": "kart-oobi",
+      "path": "models/kart-oobi.glb",
+      "sourceArchivePath": "Models/GLB format/kart-oobi.glb",
+      "kind": "cosmetic-go-kart-template",
+      "semanticCategory": "go-kart-oobi-with-static-driver",
+      "mediaType": "model/gltf-binary",
+      "bytes": 251516,
+      "sha256": "035c80531d201f050fb38c3edb348833fd0f6be0b2a132fe8d804f52a15e5756",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.4871496261940918, -2.9293059644608377e-10, -0.6018762588500977
+        ],
+        "max": [0.4871496261940918, 1.3291321399727782, 0.8258784413337708]
+      }
+    },
+    {
+      "id": "kart-oodi",
+      "path": "models/kart-oodi.glb",
+      "sourceArchivePath": "Models/GLB format/kart-oodi.glb",
+      "kind": "cosmetic-go-kart-template",
+      "semanticCategory": "go-kart-oodi-with-static-driver",
+      "mediaType": "model/gltf-binary",
+      "bytes": 230984,
+      "sha256": "1a6d7dc227d7f1edb8aebcecaeef0749c614dcb168b69a59e0127ad6a3a71a59",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.4871496261940918, -2.9293059644608377e-10, -0.6018762588500977
+        ],
+        "max": [0.4871496261940918, 1.3291321399727782, 0.8258784413337708]
+      }
+    },
+    {
+      "id": "kart-ooli",
+      "path": "models/kart-ooli.glb",
+      "sourceArchivePath": "Models/GLB format/kart-ooli.glb",
+      "kind": "cosmetic-go-kart-template",
+      "semanticCategory": "go-kart-ooli-with-static-driver",
+      "mediaType": "model/gltf-binary",
+      "bytes": 233380,
+      "sha256": "8b496397361b92f481e83dd5d0b74649571bae53e900ffbd785bb2d384182cc2",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.4871496112929306, -2.9293059644608377e-10, -0.6018762588500977
+        ],
+        "max": [0.4871496261940918, 1.3291321399727782, 0.8258784413337708]
+      }
+    },
+    {
+      "id": "kart-oopi",
+      "path": "models/kart-oopi.glb",
+      "sourceArchivePath": "Models/GLB format/kart-oopi.glb",
+      "kind": "cosmetic-go-kart-template",
+      "semanticCategory": "go-kart-oopi-with-static-driver",
+      "mediaType": "model/gltf-binary",
+      "bytes": 236196,
+      "sha256": "09c1a7522345761dec9d0d1efbf6093aa1611a5ccbd825e1e3260b1607a2d8ab",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.4871496261940918, -2.9293059644608377e-10, -0.6018762588500977
+        ],
+        "max": [0.4871496261940918, 1.3291321399727782, 0.8258784413337708]
+      }
+    },
+    {
+      "id": "kart-oozi",
+      "path": "models/kart-oozi.glb",
+      "sourceArchivePath": "Models/GLB format/kart-oozi.glb",
+      "kind": "cosmetic-go-kart-template",
+      "semanticCategory": "go-kart-oozi-with-static-driver",
+      "mediaType": "model/gltf-binary",
+      "bytes": 240776,
+      "sha256": "116afde6ab8e4b94ff8f2d79ea0ef8cca15bab3a3aad2c5d73c0dc0fed5da654",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.4871496261940918, -2.9293059644608377e-10, -0.6018762588500977
+        ],
+        "max": [0.4871496261940918, 1.3291321399727782, 0.8258784413337708]
+      }
+    },
+    {
+      "id": "tractor-police",
+      "path": "models/tractor-police.glb",
+      "sourceArchivePath": "Models/GLB format/tractor-police.glb",
+      "kind": "cosmetic-tractor-template",
+      "semanticCategory": "generic-police-tractor",
+      "mediaType": "model/gltf-binary",
+      "bytes": 196308,
+      "sha256": "25cd7801798fd1c81bb82cd8e9d5ec1ec1797b9fb720304efff5e6cbc7949142",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6710386313362222, 4.3148806749826463e-10, -1.1007763145685119
+        ],
+        "max": [0.6710386239128012, 1.7020532192939453, 1.200776326745058]
+      }
+    },
+    {
+      "id": "tractor-shovel",
+      "path": "models/tractor-shovel.glb",
+      "sourceArchivePath": "Models/GLB format/tractor-shovel.glb",
+      "kind": "cosmetic-tractor-template",
+      "semanticCategory": "generic-loader-tractor",
+      "mediaType": "model/gltf-binary",
+      "bytes": 222584,
+      "sha256": "1bc67bcc36dc563baf7b5060e2a790f67a5a0b42fbdf17c18ab933fcc8a4aa53",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.8302800063456726, -1.2302398655350544e-8, -1.2350307703018188
+        ],
+        "max": [0.8302800063456726, 1.512024998664856, 1.2350309005851745]
+      }
+    },
+    {
+      "id": "tractor",
+      "path": "models/tractor.glb",
+      "sourceArchivePath": "Models/GLB format/tractor.glb",
+      "kind": "cosmetic-tractor-template",
+      "semanticCategory": "generic-tractor",
+      "mediaType": "model/gltf-binary",
+      "bytes": 175960,
+      "sha256": "48b30b3e4bb0adb48378c473dc27ee5ae4d9296ec758c85816f17121a3ce8371",
+      "dependencies": ["colormap"],
+      "frontAxis": "+Z",
+      "geographicTruth": false,
+      "collision": "none",
+      "bounds": {
+        "coordinateSpace": "model-local",
+        "units": "upstream-model-unit",
+        "min": [
+          -0.6710385384544068, 4.3148806749826463e-10, -1.1007763145685119
+        ],
+        "max": [0.6710385384544068, 1.6020531954520874, 1.1007762474633178]
       }
     }
   ]

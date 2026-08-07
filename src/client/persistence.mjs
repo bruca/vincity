@@ -19,9 +19,13 @@ export function createPersistenceClient({
   createDefaultState,
   validateState,
   migrateState = null,
+  probeRemote = true,
   endpoint = "./api/v1/player-state",
   storageKey = DEFAULT_STORAGE_KEY,
 }) {
+  if (typeof probeRemote !== "boolean") {
+    throw new TypeError("The remote persistence probe setting is invalid.");
+  }
   let mode = "probing";
   let recoveryStatus = "not-loaded";
 
@@ -129,6 +133,10 @@ export function createPersistenceClient({
       return recoveryStatus;
     },
     async load() {
+      if (!probeRemote) {
+        mode = "local";
+        return loadLocal();
+      }
       let response;
       try {
         response = await fetchImpl(endpoint, {

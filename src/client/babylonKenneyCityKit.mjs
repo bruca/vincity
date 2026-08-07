@@ -466,7 +466,15 @@ async function fetchCatalogueAssetBytes({
     throw new Error(`${descriptor.id} was redirected from its registered URL.`);
   }
   const contentLength = response.headers?.get?.("content-length");
+  const contentEncoding = response.headers?.get?.("content-encoding");
+  // Fetch exposes decoded body bytes, but this header can describe gzip/br
+  // transfer bytes. The bounded decoded stream below remains authoritative.
+  const hasEncodedTransfer =
+    typeof contentEncoding === "string" &&
+    contentEncoding.trim() !== "" &&
+    contentEncoding.trim().toLowerCase() !== "identity";
   if (
+    !hasEncodedTransfer &&
     contentLength !== null &&
     contentLength !== undefined &&
     contentLength !== "" &&

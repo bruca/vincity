@@ -36,6 +36,41 @@ test("missing API selects a versioned local save", async () => {
   assert.match(storage.values.values().next().value, /"count":1/);
 });
 
+test("an explicit local-only client never requests the known-missing API", async () => {
+  const { createPersistenceClient } =
+    await import("../src/client/persistence.mjs");
+  const storage = memoryStorage();
+  let requestCount = 0;
+  const client = createPersistenceClient({
+    fetchImpl: async () => {
+      requestCount += 1;
+      throw new Error("A local-only client must not probe the API.");
+    },
+    storage,
+    createDefaultState: () => ({ valid: true, count: 0 }),
+    validateState: (state) => state?.valid === true,
+    probeRemote: false,
+  });
+
+  assert.deepEqual(await client.load(), { valid: true, count: 0 });
+  await client.save({ valid: true, count: 1 });
+
+  assert.equal(requestCount, 0);
+  assert.equal(client.mode, "local");
+  assert.match(storage.values.values().next().value, /"count":1/);
+  assert.throws(
+    () =>
+      createPersistenceClient({
+        fetchImpl: async () => {},
+        storage,
+        createDefaultState: () => ({ valid: true }),
+        validateState: (state) => state?.valid === true,
+        probeRemote: "false",
+      }),
+    TypeError,
+  );
+});
+
 test("network failure falls back but server failures remain visible", async () => {
   const { createPersistenceClient, PersistenceError } =
     await import("../src/client/persistence.mjs");

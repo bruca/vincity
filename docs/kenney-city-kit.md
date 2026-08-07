@@ -74,12 +74,13 @@ uses a taller-looking silhouette.
 
 ## Files used by the game
 
-The runtime catalogue verifies nine isolated registries: Starter Kit City
+The runtime catalogue verifies twelve isolated registries: Starter Kit City
 Builder, City Kit Commercial, City Kit Industrial, City Kit Suburban, City Kit
-Roads, Modular Buildings, Retro Urban Kit, Nature Kit, and Skyboxes. Runtime identifiers
-are qualified as `namespace:sourceAssetId`; legacy bare Starter IDs are resolved
-only through the catalogue's explicit aliases. The complete admitted inventory,
-source evidence, and reason for each bounded subset are documented in
+Roads, Car Kit, Modular Buildings, Retro Urban Kit, Nature Kit, Skyboxes, Cube
+Pets, and Mini Characters. Runtime identifiers are qualified as
+`namespace:sourceAssetId`; legacy bare Starter IDs are resolved only through
+the catalogue's explicit aliases. The complete admitted inventory, source
+evidence, and reason for each bounded subset are documented in
 [Additional Kenney 3D asset packs](kenney-asset-packs.md).
 
 The shared v2/v3 layout uses complete building models, overview-only Starter
@@ -95,6 +96,22 @@ same-origin Street 3D background and never establishes real weather, time,
 visibility, or lighting conditions. Top-down uses the blue-gray clear field.
 The Retro Urban assets remain admitted modules; the runtime does not
 misrepresent a single wall or roof module as a complete building.
+
+The Car Kit registry admits all 25 complete vehicle GLBs. A deterministic
+51-entry cosmetic roster binds 31 `small-vehicle` entries across the five
+front-row `kart-*` models and binds 20 `car` entries once across the remaining
+complete models. The karts are four-wheel stylized placeholders with static
+drivers, not factual bikes or scooters. Traffic actors are non-colliding,
+unsaved, and non-authoritative; they neither replace the logical scooter/car/bus
+fleet nor claim a real traffic observation.
+
+Actor startup has an explicit fault boundary. The verified Mini Characters
+local-player model loads and instantiates first and is required for world
+readiness. The drivable sedan and the 25 ambient model templates are optional:
+a missing, rejected, or unloadable optional template leaves its own instances
+unavailable while the player and every surviving actor remain usable. A valid
+startup still verifies all 25 traffic templates and instantiates the complete
+51-route roster. There is no generated vehicle fallback.
 
 Kenney's square road tiles remain available to reviewed future presentation
 work, but the current renderer does not force Nha Trang's curved and irregular
@@ -281,6 +298,14 @@ Street presentation diagnostics also expose `data-player-presentation-scale`,
 `data-kenney-sky-visibility` value. V3 additionally exposes the resident
 streamed building instance and feature counts, presentation error count, and
 `data-kenney-building-replacement-mode="streamed-per-tile"`.
+Actor diagnostics expose the required-player state separately in
+`data-kenney-player-state`. `data-kenney-actor-state` is `"ready"` for a
+complete set or `"degraded"` when only optional actors failed. Traffic reports
+its own state plus requested, resident, failed-instance, and failed-model
+counts. The drivable sedan has an independent state, and
+`data-kenney-optional-actor-failure-count` records the bounded optional failure
+total. A required-player failure sets the player/actor state to `"error"` and
+rejects world startup.
 
 ## Run it locally
 

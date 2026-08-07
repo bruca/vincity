@@ -47,7 +47,7 @@ const PACKS = Object.freeze([
     archiveBytes: 4_814_237,
     archiveSha256:
       "fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4",
-    modelCount: 3,
+    modelCount: 25,
     textureCount: 1,
   }),
   Object.freeze({
@@ -494,11 +494,14 @@ test("the admitted subsets stay small, purposeful, and non-authoritative", () =>
   const allModels = allAssets.filter(
     ({ mediaType }) => mediaType === "model/gltf-binary",
   );
-  assert.equal(allModels.length, 52);
-  assert.equal(allAssets.length, 70);
-  assert.ok(
-    allAssets.reduce((total, { bytes }) => total + bytes, 0) < 4_100_000,
+  assert.equal(allModels.length, 74);
+  assert.equal(allAssets.length, 92);
+  const registeredBytes = allAssets.reduce(
+    (total, { bytes }) => total + bytes,
+    0,
   );
+  assert.equal(registeredBytes, 8_318_729);
+  assert.ok(registeredBytes < 8_500_000);
 
   const roads = readRegistry("city-kit-roads").registry;
   assert.equal(

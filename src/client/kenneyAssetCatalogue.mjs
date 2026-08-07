@@ -81,8 +81,8 @@ export const PINNED_KENNEY_REGISTRIES = deepFreeze([
     registryPath: "asset-registry.json",
     registryId: "kenney-car-kit-3.1-fac7dacac5c7",
     mediaType: REGISTRY_MEDIA_TYPE,
-    bytes: 4_744,
-    sha256: "70b45261b43ea0440fdf90ed3be90c989169c62a473ea8959a8de1d06e939752",
+    bytes: 21_830,
+    sha256: "56fdcf9bd2597108f63deed512a17beaaf397178afedd1e75063781716fbe2d1",
   },
   {
     namespace: "modular",
@@ -346,7 +346,15 @@ async function readExactResponse(response, declaration) {
     );
   }
   const contentLength = response.headers?.get?.("content-length");
+  const contentEncoding = response.headers?.get?.("content-encoding");
+  // Fetch exposes decoded body bytes, but this header can describe gzip/br
+  // transfer bytes. The bounded decoded stream below remains authoritative.
+  const hasEncodedTransfer =
+    typeof contentEncoding === "string" &&
+    contentEncoding.trim() !== "" &&
+    contentEncoding.trim().toLowerCase() !== "identity";
   if (
+    !hasEncodedTransfer &&
     contentLength !== null &&
     contentLength !== undefined &&
     contentLength !== "" &&
