@@ -152,8 +152,8 @@ test("verified render tiles stream by mode and corner focus", async ({
   const canvas = page.locator("#world-canvas");
   await expect(canvas).toHaveAttribute("data-world-tile-id", TILE_ID_PATTERN);
   const initial = await expectReadyStreaming(canvas);
-  expect(initial.startupCount).toBe(1);
-  expect(initial.startupResidentCount).toBe(1);
+  expect(initial.startupCount).toBe(2);
+  expect(initial.startupResidentCount).toBe(2);
   expect(initial.tileIds).toContain(initial.focusTileId);
   const renderArtifacts = await page.evaluate(async (manifestPath) => {
     const response = await fetch(manifestPath, { cache: "no-cache" });
@@ -228,8 +228,10 @@ test("verified render tiles stream by mode and corner focus", async ({
         bubbles: true,
         cancelable: true,
         button: 0,
+        // The fixed focus and camera bearing put this ground anchor beyond the
+        // western core edge on both wide and narrow project viewports.
         clientX: bounds.left + bounds.width * 0.92,
-        clientY: bounds.top + bounds.height * 0.88,
+        clientY: bounds.top + bounds.height * 0.12,
       }),
     );
   });

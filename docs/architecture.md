@@ -189,11 +189,12 @@ bytes, and all 235 artifact descriptors total 112,641,556 bytes before the
 manifest. The deterministic serialized manifest SHA-256 is
 `9d8c70de3361f3c7f91aaa0dc8bc84b1a05b2ad7fdbbd834d04cc4e1a26b7e6d`.
 The runtime selects view-intersecting tiles for close overview and
-the containing tile plus one neighbor ring for street mode. Startup normally
-awaits one render tile: the nearest complete center tile and its building
-sidecar. A restored player outside that core also requires the small set of
-cores covering its next walking collision query. The client then compiles and
-renders the first complete tile-backed city frame behind the explicit loading
+the containing tile plus one neighbor ring for street mode. Startup awaits a
+bounded verified set containing the nearest complete center tile and every
+tile core needed to cover the player's initial collision-query envelope. The
+deterministic default spawn currently requires two render tiles; a restored
+player can require a different small set. The client then compiles and renders
+the first complete tile-backed city frame behind the explicit loading
 presentation. The remaining view selection is scheduled without blocking
 interaction through the three-request streaming pool.
 

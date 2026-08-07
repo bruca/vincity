@@ -11,10 +11,10 @@ const FLEET_TARGETS = [
     cameraForwardOffsetM: "2.00",
     checkpoint: {
       crs: "EPSG:32649",
-      eastingM: 303_824.1991146323,
-      northingM: 1_353_862.6828343687,
+      eastingM: 304_133.1049519198,
+      northingM: 1_352_447.9116217778,
       elevationM: 0.12,
-      headingRad: 6.24762421965111,
+      headingRad: 2.6979179794311,
       spawnId: "downtown-walking-spawn-v1",
       spawnVersion: 1,
     },
@@ -27,10 +27,10 @@ const FLEET_TARGETS = [
     cameraForwardOffsetM: "4.55",
     checkpoint: {
       crs: "EPSG:32649",
-      eastingM: 303_806.8491146323,
-      northingM: 1_353_856.5828343686,
+      eastingM: 303_902.7799519198,
+      northingM: 1_352_524.4116217778,
       elevationM: 0.12,
-      headingRad: 1.879532205406635,
+      headingRad: 0.45818433994617164,
       spawnId: "downtown-walking-spawn-v1",
       spawnVersion: 1,
     },
@@ -39,15 +39,15 @@ const FLEET_TARGETS = [
 
 function soloFleetStateAt(checkpoint) {
   return {
-    schemaVersion: 2,
+    schemaVersion: 4,
     realm: "solo",
-    worldReleaseId: "nha-trang-core-v1",
+    worldReleaseId: "nha-trang-downtown-v3",
     view: {
       mode: "street",
       center: {
         crs: "EPSG:4326",
-        longitude: 109.1975,
-        latitude: 12.24,
+        longitude: 109.19585,
+        latitude: 12.24155,
       },
       zoom: 18,
       bearing: 0,
@@ -56,8 +56,8 @@ function soloFleetStateAt(checkpoint) {
     player: {
       position: {
         crs: "EPSG:4326",
-        longitude: 109.1975,
-        latitude: 12.24,
+        longitude: 109.19585,
+        latitude: 12.24155,
       },
       transport: "walking",
       checkpoint,

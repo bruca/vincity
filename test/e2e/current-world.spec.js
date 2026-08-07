@@ -126,11 +126,11 @@ test("the browser opens only v3 and migrates a retired Solo save", async ({
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-startup-count",
-    "1",
+    "2",
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-startup-resident-count",
-    "1",
+    "2",
   );
   await expect(canvas).toHaveAttribute(
     "data-world-streaming-resident-limit",

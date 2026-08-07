@@ -45,40 +45,52 @@ test("top-down movement follows the character and the compact map dock restores 
   }));
 
   const touchPad = page.locator("#overview-movement-controls");
-  if ((await touchPad.isVisible()) === true) {
+  const usesTouchControls = (await touchPad.isVisible()) === true;
+  if (usesTouchControls) {
     const forward = touchPad.locator('[data-touch-movement="forward"]');
     await forward.dispatchEvent("pointerdown", {
       pointerId: 71,
       pointerType: "touch",
       isPrimary: true,
       button: 0,
-    });
-    await page.waitForTimeout(650);
-    await forward.dispatchEvent("pointerup", {
-      pointerId: 71,
-      pointerType: "touch",
-      isPrimary: true,
-      button: 0,
+      buttons: 1,
     });
   } else {
     await canvas.focus();
     await page.keyboard.down("w");
-    await page.waitForTimeout(650);
-    await page.keyboard.up("w");
   }
 
-  await expect
-    .poll(async () => {
-      const current = await canvas.evaluate((element) => ({
-        eastingM: Number(element.dataset.playerEastingM),
-        northingM: Number(element.dataset.playerNorthingM),
-      }));
-      return Math.hypot(
-        current.eastingM - start.eastingM,
-        current.northingM - start.northingM,
-      );
-    })
-    .toBeGreaterThan(0.2);
+  try {
+    await expect
+      .poll(
+        async () => {
+          const current = await canvas.evaluate((element) => ({
+            eastingM: Number(element.dataset.playerEastingM),
+            northingM: Number(element.dataset.playerNorthingM),
+          }));
+          return Math.hypot(
+            current.eastingM - start.eastingM,
+            current.northingM - start.northingM,
+          );
+        },
+        { timeout: 75_000 },
+      )
+      .toBeGreaterThan(0.2);
+  } finally {
+    if (usesTouchControls) {
+      await touchPad
+        .locator('[data-touch-movement="forward"]')
+        .dispatchEvent("pointerup", {
+          pointerId: 71,
+          pointerType: "touch",
+          isPrimary: true,
+          button: 0,
+          buttons: 0,
+        });
+    } else {
+      await page.keyboard.up("w");
+    }
+  }
   await expect(canvas).toHaveAttribute("data-overview-follow-state", "player");
 
   await streetButton.click();

@@ -2,6 +2,9 @@ const { defineConfig, devices } = require("@playwright/test");
 
 module.exports = defineConfig({
   testDir: "./test/e2e",
+  // Curator review has its own configuration and staged v2 world. Keeping it
+  // out of the ordinary v3 matrix avoids launching tests that can only skip.
+  testIgnore: "**/curator-preview.spec.js",
   // Each page owns a Babylon WebGL context and several multi-megabyte world
   // artifacts. Serial execution avoids GPU-context and local-I/O contention
   // being mistaken for product regressions on free/low-resource CI runners.

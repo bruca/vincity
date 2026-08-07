@@ -30,7 +30,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "test": "node --test test/*.test.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test test/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include=src/**/*.mjs --test-coverage-exclude=src/client/app.mjs --test-coverage-exclude=src/client/babylonWorld.mjs --test-coverage-exclude=src/server/server.mjs --test-coverage-branches=80 --test-coverage-functions=85 --test-coverage-lines=90 --test test/*.test.js",
     "test:e2e": "playwright test",
     "test:e2e:curator-review": "playwright test --config playwright.curator.config.js",
@@ -39,7 +41,7 @@
     "validate:skills": "node scripts/validate-skills.js",
     "validate:static-client": "node scripts/validate-static-client.mjs",
     "validate:workflows": "node scripts/validate-workflows.js",
-    "verify": "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage",
+    "verify": "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage && npm run test:integration",
     "check": "npm run verify && npm run build"
   },
   "dependencies": {

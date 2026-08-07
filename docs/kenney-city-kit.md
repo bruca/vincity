@@ -246,8 +246,9 @@ between views.
    hidden. Roads, trees, street furniture, labels, collision, and navigation
    remain immutable release products. Missing, malformed, mismatched, or
    unloadable presentation data rejects the candidate v3 tile so a prior
-   resident tile can remain; failure for the required startup tile fails world
-   readiness rather than exposing a larger shell with smaller collision.
+   resident tile can remain; failure for any tile in the required bounded
+   startup set fails world readiness rather than exposing a larger shell with
+   smaller collision.
    Before a schema-4 walking or vehicle translation, the actor's collision
    radius plus one maximum fixed step must be covered by resident tile cores.
    Missing edge and corner tiles are prioritized while translation waits; held

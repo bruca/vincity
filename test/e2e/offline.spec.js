@@ -172,7 +172,7 @@ test("the oversized v3 corridor fails closed before an offline-pack commit", asy
     packId: PACK_ID,
     artifactCount: 235,
     renderBytes: 81_817_908,
-    declaredBytes: 108_065_727,
+    declaredBytes: 112_641_556,
   });
   expect(manifestBudget.renderBytes).toBeGreaterThan(MAX_OFFLINE_PACK_BYTES);
 

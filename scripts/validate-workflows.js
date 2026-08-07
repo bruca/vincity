@@ -28,7 +28,7 @@ const packageScripts = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"),
 ).scripts;
 const REQUIRED_VERIFY_SCRIPT =
-  "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage";
+  "npm run format:check && npm run lint && npm run validate:licenses && npm run validate:data && npm run validate:skills && npm run validate:workflows && npm run test:coverage && npm run test:integration";
 const REQUIRED_VERIFIED_CLIENT_SCRIPT =
   "npm run validate:licenses && node scripts/prepare-client-public.js && vite build";
 
@@ -184,6 +184,7 @@ if (
     "issue-to-pr.yml jobs must form an authorize/generate/validate/publish chain.",
   );
 }
+
 if (generate.if !== "vars.VINCITY_METERED_AI_ENABLED == 'true'") {
   throw new Error(
     "issue-to-pr.yml:generate must require explicit VINCITY_METERED_AI_ENABLED opt-in.",
@@ -259,6 +260,24 @@ if (
   );
 }
 
+const ciBrowser = ciWorkflow.jobs?.browser;
+const ciBrowserProjects = ciBrowser?.strategy?.matrix?.project;
+const ciBrowserCommand = ciBrowser?.steps?.find(
+  ({ run }) => run === "npm run test:e2e -- --project=${{ matrix.project }}",
+);
+if (
+  !ciBrowser ||
+  ciBrowser["timeout-minutes"] < 30 ||
+  ciBrowser.strategy?.["fail-fast"] !== false ||
+  JSON.stringify(ciBrowserProjects) !==
+    JSON.stringify(["chromium", "mobile-chromium"]) ||
+  !ciBrowserCommand
+) {
+  throw new Error(
+    "ci.yml:browser must run the complete desktop/mobile project matrix on separate bounded runners.",
+  );
+}
+
 const dependencyReview = ciWorkflow.jobs["dependency-review"];
 const dependencyReviewStep = dependencyReview?.steps?.find((step) =>
   step.uses?.startsWith("actions/dependency-review-action@"),
@@ -304,6 +323,10 @@ const pagesSmokeNode = pagesSmoke?.steps?.find((step) =>
 );
 if (
   packageScripts?.verify !== REQUIRED_VERIFY_SCRIPT ||
+  packageScripts?.test !== "npm run test:unit && npm run test:integration" ||
+  packageScripts?.["test:unit"] !== "node --test test/*.test.js" ||
+  packageScripts?.["test:integration"] !==
+    "node --test test/integration/*.test.js" ||
   packageScripts?.check !== "npm run verify && npm run build" ||
   packageScripts?.["validate:static-client"] !==
     "node scripts/validate-static-client.mjs" ||
@@ -326,7 +349,9 @@ if (
   pagesSmoke?.["timeout-minutes"] < 5 ||
   String(pagesSmokeNode?.with?.["node-version"]) !== "24" ||
   pagesSmokeStep?.env?.PAGES_URL !== "${{ needs.deploy.outputs.page_url }}" ||
-  pagesSmokeStep?.env?.VINCITY_DEPLOY_REVISION !== "${{ github.sha }}"
+  pagesSmokeStep?.env?.VINCITY_DEPLOY_REVISION !== "${{ github.sha }}" ||
+  pagesWorkflow.concurrency?.group !== "pages" ||
+  pagesWorkflow.concurrency?.["cancel-in-progress"] !== false
 ) {
   throw new Error(
     "The package scripts and pages.yml must retain the full verification gate, build v3 exactly once, validate the static artifact, deploy it, and smoke-test the reported Pages URL under the pinned Node major.",

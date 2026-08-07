@@ -303,6 +303,15 @@ test("local control remapping drives the generated street world", async ({
 
   await page.locator("#street-button").click();
   const canvas = page.locator("#world-canvas");
+  await expect(canvas).toHaveAttribute("data-camera-mode", "street");
+  await expect(canvas).toHaveAttribute("data-world-streaming-state", "ready", {
+    timeout: 75_000,
+  });
+  await expect(canvas).toHaveAttribute(
+    "data-world-streaming-pending-count",
+    "0",
+  );
+  await expect(canvas).not.toHaveAttribute("data-world-traversal-gate-state");
   const startEasting = Number(
     await canvas.getAttribute("data-player-easting-m"),
   );
