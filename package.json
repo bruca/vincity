@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "9.19.0",
-    "@babylonjs/loaders": "9.19.0",
+    "@babylonjs/loaders": "9.21.2",
     "earcut": "3.2.3",
     "express": "^5.2.1",
     "gltf-validator": "2.0.0-dev.3.10",
