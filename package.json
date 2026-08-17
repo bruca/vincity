@@ -45,7 +45,7 @@
     "check": "npm run verify && npm run build"
   },
   "dependencies": {
-    "@babylonjs/core": "9.19.0",
+    "@babylonjs/core": "9.21.2",
     "@babylonjs/loaders": "9.19.0",
     "earcut": "3.2.3",
     "express": "^5.2.1",
